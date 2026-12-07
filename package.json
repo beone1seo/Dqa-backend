@@ -4,7 +4,7 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "npm run build:deploy",
     "build:deploy": "npm ci --include=dev && tsc && npm prune --omit=dev",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
