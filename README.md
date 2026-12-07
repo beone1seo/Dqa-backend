@@ -1,0 +1,182 @@
+# DQA Backend
+
+REST API for **DQA – دقة للحلول المالية والمراجعة**. It serves the DQA website and the DQA mobile
+app: accounts, email verification with one-time codes, sessions, password recovery and push
+notification subscriptions.
+
+Built with Node.js, TypeScript, Express 5 and MongoDB (Mongoose).
+
+## Prerequisites
+
+- Node.js **20.19 or newer** (developed on Node 22)
+- A MongoDB database (MongoDB Atlas or a local `mongod`)
+- An SMTP account for sending verification emails (any provider; a Gmail App Password works for development)
+
+## Getting started
+
+```bash
+npm install
+cp .env.example .env     # then fill in the values (see below)
+npm run dev              # http://localhost:5000
+```
+
+Health check: `GET http://localhost:5000/health` reports the service and database status.
+
+## Scripts
+
+| Command             | Description                                        |
+| ------------------- | -------------------------------------------------- |
+| `npm run dev`       | Start the API with auto-reload (tsx watch)         |
+| `npm run typecheck` | Type-check without emitting                        |
+| `npm run build`     | Compile TypeScript to `dist/`                      |
+| `npm start`         | Run the compiled server from `dist/`               |
+| `npm test`          | API contract tests (no database, no emails sent)   |
+
+## Environment variables
+
+Copy `.env.example` to `.env`. **Never commit `.env`**: it holds secrets. The server validates
+the configuration at startup and exits with a clear message if something is missing or invalid.
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `NODE_ENV` | no | `development` (default), `production` or `test` |
+| `PORT` | no | HTTP port, default `5000` |
+| `MONGO_URI` | **yes** | MongoDB connection string (database `dqa`) |
+| `WEB_URL` | **prod** | Allowed browser origin(s) for CORS, comma-separated origins only (e.g. `https://dqaaccounting.com`). Must be `https://` in production |
+| `JWT_ACCESS_SECRET` | **yes** | Long random string (≥ 32 chars) for access tokens |
+| `OTP_HASH_SECRET` | **yes** | Long random string (≥ 32 chars, different from the JWT secret) for hashing codes |
+| `ACCESS_TOKEN_TTL_MINUTES` / `REFRESH_TOKEN_TTL_DAYS` | no | Session lifetimes (defaults 15 min / 30 days) |
+| `COOKIE_SAMESITE` / `COOKIE_SECURE` | no | Web session cookie policy. `COOKIE_SECURE` defaults to `true` in production and cannot be `false` there |
+| `TRUST_PROXY` | no | Number of reverse proxies in front of the API. Default: `1` in production, `0` otherwise |
+| `LOG_LEVEL` | no | `debug`, `info` (default), `warn`, `error` or `silent` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | for email | SMTP delivery of verification / reset codes |
+| `EMAIL_DEV_OUTBOX_DIR` | dev only | Without SMTP, write emails as files to this folder instead of sending (refused in production) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | for web push | Web Push keys. Generate with `node -e "console.log(require('web-push').generateVAPIDKeys())"`; the subject is `mailto:you@domain` or an `https://` URL |
+
+Generate secrets with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+## API overview
+
+All routes are under `/api` and require the header `X-DQA-Client: web` or `X-DQA-Client: mobile`.
+The website receives sessions as HttpOnly cookies; the mobile app receives tokens in the response body.
+
+**Auth – `/api/auth`**: `register`, `verify-email`, `resend-verification`, `verification-status`,
+`login`, `refresh`, `logout`, `me`, `forgot-password`, `resend-reset-otp`, `verify-reset-otp`,
+`reset-password`, `change-password`.
+
+**Legal consent at registration.** `POST /api/auth/register` requires explicit acceptance of the
+Terms of Use and the Privacy Policy versions currently in force:
+
+```json
+"legalConsent": { "accepted": true, "termsVersion": "1.0", "privacyVersion": "1.0" }
+```
+
+Missing or `accepted` other than `true` → 422 with `errors.legalConsent`; any other version (older
+or unknown) → 422 asking the user to review the updated documents. The account stores the server's
+versions and the server time of acceptance (`legalConsent.termsVersion`, `privacyVersion`,
+`acceptedAt`); no client timestamp is accepted. The versions in force are defined in
+`src/modules/legal/legal-documents.ts`. When a document changes, bump its version there **and** in
+the website and mobile legal content files. Accounts created before consent was recorded are not
+blocked.
+
+**Notifications – `/api/notifications`**
+
+- `GET /web-push/public-key`: VAPID public key for browsers
+- `PUT /subscriptions`: register a browser Web Push subscription or an Expo push token (guest, or tied to the signed-in user)
+- `POST /subscriptions/remove`: remove a subscription
+
+## Response format
+
+Every endpoint answers with the same envelope.
+
+```jsonc
+// Success
+{ "success": true, "message": "تمت العملية بنجاح", "data": { /* ... */ } }
+
+// Error
+{
+  "success": false,
+  "message": "البيانات المدخلة غير صحيحة",   // Arabic, safe to show to the user
+  "code": "VALIDATION_FAILED",                // always present; clients branch on it
+  "errors": { "email": "يرجى إدخال بريد إلكتروني صحيح" }, // per-field messages, when applicable
+  "details": { "retryAfterSeconds": 60 },     // extra non-sensitive data, when applicable
+  "requestId": "6d5ccf1f-..."                 // same as the X-Request-Id header and the server log
+}
+```
+
+All errors go through one handler (`src/middlewares/error.middleware.ts`). Responses never contain
+stack traces, database errors, tokens, OTP codes or internal details; unexpected errors are logged
+server-side with the request id and answered with a generic 500.
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 400 | `BAD_REQUEST`, `INVALID_JSON`, `INVALID_ID`, `CLIENT_REQUIRED` | Malformed request, unknown fields, missing `X-DQA-Client` |
+| 401 | `AUTH_REQUIRED`, `INVALID_TOKEN`, `TOKEN_EXPIRED`, `SESSION_REVOKED`, `INVALID_CREDENTIALS`, `REFRESH_INVALID` | Not signed in, bad / expired session, wrong credentials |
+| 403 | `FORBIDDEN`, `ORIGIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED` | Not allowed; browser origin not in `WEB_URL` |
+| 404 | `NOT_FOUND` | Unknown route or resource |
+| 409 | `DUPLICATE_ACCOUNT`, `DUPLICATE_RECORD`, `CONFLICT` | Value already in use (`errors` names the fields) |
+| 413 / 415 | `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE` | Body over 100 kB, or not JSON |
+| 422 | `VALIDATION_FAILED` | Field rules failed (`errors` has one message per field) |
+| 429 | `TOO_MANY_REQUESTS`, `ACCOUNT_LOCKED`, `OTP_RESEND_COOLDOWN`, ... | Rate limited (`Retry-After` header) |
+| 500 | `INTERNAL_ERROR` | Unexpected server error |
+| 503 | `DATABASE_UNAVAILABLE`, `SERVICE_UNAVAILABLE`, `WEB_PUSH_NOT_CONFIGURED`, ... | Database or a dependent service is down / not configured |
+
+Feature-specific codes (`OTP_INVALID`, `OTP_EXPIRED`, `RESET_TOKEN_INVALID`, ...) are set by the
+services and keep their meaning.
+
+## Production deployment
+
+Target: `https://api.dqaaccounting.com`, serving the website at `https://dqaaccounting.com`.
+
+| Setting | Value |
+| --- | --- |
+| Node.js | 22.x (20.19+ works) |
+| Install | `npm ci` (dev dependencies are needed for the build) |
+| Build | `npm run build` |
+| Start | `npm start` (entry file `dist/server.js`) |
+| Health check | `GET /health` → 200 when the database is connected, 503 otherwise |
+
+Production environment (set in the hosting panel, never committed):
+`NODE_ENV=production`, `MONGO_URI`, `WEB_URL=https://dqaaccounting.com`, `JWT_ACCESS_SECRET`,
+`OTP_HASH_SECRET`, the `SMTP_*` / `EMAIL_FROM` variables, and optionally the `VAPID_*` keys.
+Leave `EMAIL_DEV_OUTBOX_DIR` unset. `PORT` is usually provided by the host.
+
+- **Cookies**: the website and the API share the site `dqaaccounting.com`, so the default
+  `COOKIE_SAMESITE=lax` with secure (HTTPS-only) cookies works; no cookie domain is needed.
+- **Proxy**: `TRUST_PROXY` defaults to 1 in production so rate limiting sees real client IPs.
+- **Indexes**: at startup in production, missing MongoDB indexes (unique email / phone, TTL
+  clean-up) are created. Existing indexes and documents are never changed.
+- **Shutdown**: on SIGTERM / SIGINT the server stops accepting connections, finishes in-flight
+  requests and closes MongoDB (forced after 10 s).
+- **Logs**: JSON lines with a request id; no bodies, cookies, tokens or secrets.
+- **MongoDB Atlas**: allow the server's outbound IP in Atlas → Network Access.
+- **Rate limits** are kept in memory: run a single instance (or add a shared store).
+
+## Security notes
+
+- One-time codes: 6 digits, valid 5 minutes, single use, at most 5 attempts, 60-second resend
+  cooldown and an hourly send cap. Only an HMAC of each code is stored, and codes are never logged.
+- Passwords are hashed with bcrypt. Requests are rate limited per IP and per account, and request
+  bodies are strictly validated.
+- Push subscriptions that the push services report as expired are deleted automatically, and so are subscriptions unused for 180 days.
+
+## Project structure
+
+```
+src/
+  config/         environment, database, CORS
+  middlewares/    request id + access log, auth, rate limiting, validation, request guards, errors
+  modules/
+    auth/         accounts, OTP, sessions, password recovery
+    notifications/ push subscriptions (Web Push + Expo) and sender
+    users/        user model
+  services/email/ SMTP / dev-outbox delivery and branded email templates
+  routes/         /api router
+  utils/          ApiError / ApiResponse, logger, crypto helpers
+assets/email/     inline logo used by the emails
+test/             API contract tests (npm test)
+```

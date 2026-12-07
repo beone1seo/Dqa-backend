@@ -1,0 +1,93 @@
+import { model, Schema, type InferSchemaType } from 'mongoose';
+import { ANNUAL_TRANSACTION_VOLUMES } from '../auth/auth.rules.js';
+
+/**
+ * DQA user account. Shared by the mobile app and the website (one account, one collection).
+ *
+ * Sensitive fields (passwordHash, verificationTokenHash) are `select: false`: they are never
+ * loaded unless a query asks for them explicitly, and never serialized (see toPublicUser).
+ */
+const userSchema = new Schema(
+  {
+    firstName: { type: String, required: true, trim: true, maxlength: 30 },
+    secondName: { type: String, required: true, trim: true, maxlength: 30 },
+    thirdName: { type: String, required: true, trim: true, maxlength: 30 },
+    /** Normalized (trimmed, lower-case). Unique. */
+    email: { type: String, required: true, trim: true, lowercase: true, maxlength: 254 },
+    /** Egyptian mobile number in E.164 format (+201XXXXXXXXX). Unique. */
+    phone: { type: String, required: true, trim: true, match: /^\+201[0125]\d{8}$/ },
+    /** bcrypt hash; the plain password is never stored. */
+    passwordHash: { type: String, required: true, select: false },
+    /** Optional financial classification chosen at registration. */
+    annualTransactionVolume: { type: String, enum: ANNUAL_TRANSACTION_VOLUMES, default: undefined },
+
+    /**
+     * Acceptance of the legal documents at registration: the versions accepted (validated against
+     * the versions in force, modules/legal) and the server time of acceptance. Absent on accounts
+     * created before consent was recorded.
+     */
+    legalConsent: {
+      type: new Schema(
+        {
+          termsVersion: { type: String, required: true, maxlength: 16 },
+          privacyVersion: { type: String, required: true, maxlength: 16 },
+          acceptedAt: { type: Date, required: true },
+        },
+        { _id: false, strict: 'throw' },
+      ),
+      default: undefined,
+    },
+
+    // Email verification
+    isEmailVerified: { type: Boolean, required: true, default: false },
+    emailVerifiedAt: { type: Date },
+    /** Hash of the opaque token binding the pending registration to the client that created it. */
+    verificationTokenHash: { type: String, select: false },
+    /** Unverified accounts are deleted automatically after this date (TTL index below). Unset once verified. */
+    verificationExpiresAt: { type: Date },
+
+    // Credentials / login protection
+    passwordChangedAt: { type: Date },
+    failedLoginAttempts: { type: Number, required: true, default: 0, min: 0 },
+    lockedUntil: { type: Date },
+    lastLoginAt: { type: Date },
+  },
+  { timestamps: true, strict: 'throw', versionKey: false },
+);
+
+userSchema.index({ email: 1 }, { unique: true, name: 'uniq_email' });
+userSchema.index({ phone: 1 }, { unique: true, name: 'uniq_phone' });
+userSchema.index({ verificationTokenHash: 1 }, { unique: true, sparse: true, name: 'uniq_verification_token' });
+// TTL: abandoned (never verified) registrations are purged, releasing their email and phone.
+userSchema.index({ verificationExpiresAt: 1 }, { expireAfterSeconds: 0, name: 'ttl_unverified_accounts' });
+
+export type User = InferSchemaType<typeof userSchema>;
+export const UserModel = model('User', userSchema);
+export type UserDocument = ReturnType<typeof UserModel.hydrate>;
+
+/** The only user representation ever sent to clients. */
+export interface PublicUser {
+  id: string;
+  firstName: string;
+  secondName: string;
+  thirdName: string;
+  email: string;
+  phone: string;
+  annualTransactionVolume: string | null;
+  isEmailVerified: boolean;
+  createdAt: string;
+}
+
+export function toPublicUser(user: UserDocument): PublicUser {
+  return {
+    id: user._id.toString(),
+    firstName: user.firstName,
+    secondName: user.secondName,
+    thirdName: user.thirdName,
+    email: user.email,
+    phone: user.phone,
+    annualTransactionVolume: user.annualTransactionVolume ?? null,
+    isEmailVerified: user.isEmailVerified,
+    createdAt: user.createdAt.toISOString(),
+  };
+}

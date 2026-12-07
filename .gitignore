@@ -1,0 +1,21 @@
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Atlas credentials (never commit)
+atlas-credentials.env
+
+# Development email outbox (contains OTP emails)
+.dev-outbox/
+
+# Backups (e.g. .env.bak-*), coverage and local tool settings
+*.bak
+*.bak-*
+coverage/
+.claude/settings.local.json
+.vscode/
+.idea/
