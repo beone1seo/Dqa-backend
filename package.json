@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
+    "build:deploy": "npm ci --include=dev && tsc && npm prune --omit=dev",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test \"test/**/*.test.ts\""
