@@ -33,3 +33,27 @@ export function validateBody<T>(schema: ZodType<T>): RequestHandler {
     next();
   };
 }
+
+/**
+ * Validates route parameters into `res.locals.params`. An invalid id is answered like a missing
+ * resource would be by the handler's own lookup only after validation, so malformed ids never reach
+ * a database query.
+ */
+export function validateParams<T>(schema: ZodType<T>): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse({ ...req.params });
+    if (!result.success) return next(zodErrorToApiError(result.error));
+    res.locals.params = result.data;
+    next();
+  };
+}
+
+/** Validates the query string into `res.locals.query` (Express 5's req.query is read-only). */
+export function validateQuery<T>(schema: ZodType<T>): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse({ ...(req.query as Record<string, unknown>) });
+    if (!result.success) return next(zodErrorToApiError(result.error));
+    res.locals.query = result.data;
+    next();
+  };
+}

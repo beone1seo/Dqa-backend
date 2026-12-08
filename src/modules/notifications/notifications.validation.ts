@@ -37,3 +37,25 @@ export const removeSubscriptionSchema = z.strictObject({
 
 export type RegisterSubscriptionInput = z.infer<typeof registerSubscriptionSchema>;
 export type RemoveSubscriptionInput = z.infer<typeof removeSubscriptionSchema>;
+
+// ---------------------------------------------------------------------------
+// Inbox and preferences (signed-in users)
+// ---------------------------------------------------------------------------
+export const OBJECT_ID_PATTERN = /^[a-f0-9]{24}$/i;
+
+export const notificationIdParamsSchema = z.strictObject({
+  id: z.string().regex(OBJECT_ID_PATTERN, 'معرّف الإشعار غير صالح'),
+});
+
+export const listNotificationsQuerySchema = z.strictObject({
+  cursor: z.string().regex(OBJECT_ID_PATTERN, 'قيمة غير صالحة').optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+  unread: z.enum(['true', 'false']).optional(),
+});
+
+export const updatePreferencesSchema = z.strictObject({ pushEnabled: z.boolean({ error: 'قيمة غير صالحة' }) });
+
+/** Bodyless actions (mark all read): clients send `{}` so every mutating request stays JSON. */
+export const emptyBodySchema = z.strictObject({});
+
+export type ListNotificationsQuery = z.infer<typeof listNotificationsQuerySchema>;

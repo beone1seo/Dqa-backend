@@ -115,6 +115,6 @@ export async function resetPassword(req: Request, res: Response) {
 
 export async function changePassword(req: Request, res: Response) {
   const { userId, sessionId } = getAuth(res);
-  const result = await auth.changePassword(userId, sessionId, body<ChangePasswordInput>(req));
+  const result = await auth.changePassword(userId, sessionId, body<ChangePasswordInput>(req), getClient(res));
   ApiResponse.success(res, result, 'تم تغيير كلمة المرور بنجاح');
 }

@@ -7,7 +7,7 @@ import { PushSubscriptionModel, type PushChannel } from './push-subscription.mod
 const log = createLogger('push');
 
 /**
- * Push delivery for future features (no route sends notifications yet).
+ * Push delivery of inbox notifications (called by notification.publisher.ts).
  *
  *  - Web: Web Push protocol with VAPID (web-push), payload encrypted per subscription.
  *  - Mobile: Expo push service (https://exp.host), which relays to FCM / APNs.
@@ -16,8 +16,12 @@ const log = createLogger('push');
 export interface PushMessage {
   title: string;
   body: string;
-  /** In-app route opened when the notification is tapped, e.g. "/notifications". */
-  url?: string;
+  /**
+   * Tap target: the inbox notification and its destination identifier. Each client maps the
+   * identifier to its own route (the website service worker opens /notifications?open=<id>, the
+   * app its Expo Router screen); no URL is ever sent.
+   */
+  data?: { notificationId: string; destination: string | null };
 }
 
 export type PushAudience = { user: Types.ObjectId } | { guests: true } | { everyone: true };
@@ -27,16 +31,18 @@ if (env.webPush) webpush.setVapidDetails(env.webPush.subject, env.webPush.public
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const EXPO_BATCH = 100;
 
+/** Destinations of the audience, excluding browser subscriptions past their own expiration time. */
 function audienceFilter(audience: PushAudience, channel: PushChannel) {
-  if ('user' in audience) return { channel, user: audience.user };
-  if ('guests' in audience) return { channel, user: null };
-  return { channel };
+  const live = { $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] };
+  if ('user' in audience) return { channel, user: audience.user, ...live };
+  if ('guests' in audience) return { channel, user: null, ...live };
+  return { channel, ...live };
 }
 
 async function sendWeb(audience: PushAudience, message: PushMessage): Promise<number> {
   if (!env.webPush) return 0;
   const subscriptions = await PushSubscriptionModel.find(audienceFilter(audience, 'web')).lean();
-  const payload = JSON.stringify(message);
+  const payload = JSON.stringify({ title: message.title, body: message.body, ...message.data });
   let delivered = 0;
   await Promise.all(
     subscriptions.map(async (sub) => {
@@ -68,7 +74,7 @@ async function sendExpo(audience: PushAudience, message: PushMessage): Promise<n
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify(
-          batch.map((sub) => ({ to: sub.key, title: message.title, body: message.body, sound: 'default', data: message.url ? { url: message.url } : {} })),
+          batch.map((sub) => ({ to: sub.key, title: message.title, body: message.body, sound: 'default', channelId: 'default', data: message.data ?? {} })),
         ),
         signal: AbortSignal.timeout(15_000),
       });

@@ -28,7 +28,9 @@ Health check: `GET http://localhost:5000/health` reports the service and databas
 | ------------------- | -------------------------------------------------- |
 | `npm run dev`       | Start the API with auto-reload (tsx watch)         |
 | `npm run typecheck` | Type-check without emitting                        |
-| `npm run build`     | Compile TypeScript to `dist/`                      |
+| `npm run build`     | Deployment build: same as `npm run build:deploy`   |
+| `npm run build:deploy` | Reinstall with dev dependencies (`npm ci --include=dev`), compile TypeScript to `dist/`, then prune dev dependencies (`npm prune --omit=dev`). Run `npm install` afterwards to use `dev`, `typecheck` or `test` again |
+| `npx tsc`           | Compile TypeScript to `dist/` only, keeping dev dependencies (use this locally) |
 | `npm start`         | Run the compiled server from `dist/`               |
 | `npm test`          | API contract tests (no database, no emails sent)   |
 
@@ -135,8 +137,8 @@ Target: `https://api.dqaaccounting.com`, serving the website at `https://dqaacco
 | Setting | Value |
 | --- | --- |
 | Node.js | 22.x (20.19+ works) |
-| Install | `npm ci` (dev dependencies are needed for the build) |
-| Build | `npm run build` |
+| Install | `npm ci` (installing only production dependencies under `NODE_ENV=production` is fine) |
+| Build | `npm run build` (installs dev dependencies for the compile, generates `dist/server.js`, then prunes them) |
 | Start | `npm start` (entry file `dist/server.js`) |
 | Health check | `GET /health` → 200 when the database is connected, 503 otherwise |
 

@@ -1,0 +1,110 @@
+import { Types } from 'mongoose';
+import { createLogger, serializeError } from '../../utils/logger.js';
+import { UserModel } from '../users/user.model.js';
+import { NotificationModel, toPublicNotification, type NotificationType } from './notification.model.js';
+import { publish } from './notification.realtime.js';
+import { sendPush, type PushMessage } from './notification.sender.js';
+import { notificationContent } from './notification.templates.js';
+
+const log = createLogger('notifications');
+
+export interface NotificationEvent {
+  userId: Types.ObjectId | string;
+  type: NotificationType;
+  /**
+   * Identifies the event, unique per user (e.g. "login:<sessionId>"). Processing the same event
+   * twice (retry, replay) never creates a second notification or a second push.
+   */
+  eventKey: string;
+  platform?: 'web' | 'mobile';
+  at?: Date;
+}
+
+export type PublishResult = { status: 'created'; id: string; push: 'sent' | 'skipped' | 'failed' } | { status: 'duplicate' };
+
+const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
+
+export async function unreadCount(userId: Types.ObjectId | string): Promise<number> {
+  return NotificationModel.countDocuments({ user: userId, readAt: null });
+}
+
+/** True unless the user turned push off (accounts without a stored preference count as enabled). */
+async function pushAllowed(userId: Types.ObjectId): Promise<boolean> {
+  const user = await UserModel.findById(userId).select('notificationSettings').lean();
+  return user?.notificationSettings?.pushEnabled !== false;
+}
+
+/**
+ * Stores the notification in the user's inbox (always, whatever the push permission or
+ * preference), announces it to the user's open website / app sessions, then pushes it to the
+ * user's registered browsers and phones when push is enabled.
+ *
+ * Order matters: the inbox entry is committed first, so a push failure can never lose it, and the
+ * idempotency key is checked by the database (unique index) before anything is sent.
+ */
+export async function createAndDeliver(event: NotificationEvent): Promise<PublishResult> {
+  const user = new Types.ObjectId(event.userId.toString());
+  const at = event.at ?? new Date();
+  const content = notificationContent(event.type, { at, ...(event.platform && { platform: event.platform }) });
+  const id = new Types.ObjectId();
+
+  try {
+    await NotificationModel.create({
+      _id: id,
+      user,
+      type: event.type,
+      category: content.category,
+      title: content.title,
+      body: content.body,
+      destination: { screen: content.destination, ...(content.destination === 'notifications' && { params: { id: id.toString() } }) },
+      ...(event.platform && { context: { platform: event.platform } }),
+      eventKey: event.eventKey,
+    });
+  } catch (error) {
+    if (isDuplicateKey(error)) {
+      log.info('Duplicate notification event ignored', { type: event.type });
+      return { status: 'duplicate' };
+    }
+    throw error;
+  }
+
+  const created = await NotificationModel.findById(id).lean();
+  if (created) publish(user.toString(), { kind: 'created', unreadCount: await unreadCount(user), notification: toPublicNotification(created) });
+
+  if (!(await pushAllowed(user))) {
+    await NotificationModel.updateOne({ _id: id }, { $set: { delivery: { status: 'skipped', reason: 'preference', at: new Date() } } });
+    return { status: 'created', id: id.toString(), push: 'skipped' };
+  }
+
+  const message: PushMessage = {
+    title: content.title,
+    body: content.body,
+    data: { notificationId: id.toString(), destination: content.destination },
+  };
+  try {
+    const { web, expo } = await sendPush({ user }, message);
+    const status = web + expo > 0 ? 'sent' : 'skipped';
+    await NotificationModel.updateOne(
+      { _id: id },
+      { $set: { delivery: { status, ...(status === 'skipped' && { reason: 'no-destination' }), web, expo, at: new Date() } } },
+    );
+    return { status: 'created', id: id.toString(), push: status };
+  } catch (error) {
+    log.error('Push delivery failed', { type: event.type, error: serializeError(error).message });
+    await NotificationModel.updateOne({ _id: id }, { $set: { delivery: { status: 'failed', at: new Date() } } }).catch(() => {});
+    return { status: 'created', id: id.toString(), push: 'failed' };
+  }
+}
+
+/**
+ * Fire-and-forget entry point used by the auth flows: runs after the response path, never throws,
+ * and never delays or fails the operation that produced the event (registration, login, password
+ * reset / change are already committed when it is called).
+ */
+export function dispatchNotification(event: NotificationEvent): void {
+  setImmediate(() => {
+    createAndDeliver(event).catch((error: unknown) => {
+      log.error('Notification could not be created', { type: event.type, error: serializeError(error).message });
+    });
+  });
+}

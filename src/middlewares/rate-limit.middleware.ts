@@ -68,4 +68,8 @@ export const rateLimiters = {
   changePassword: { ip: limiter('change-password-ip', 15 * MINUTE, 10 * scale) },
   session: { ip: limiter('session-ip', 15 * MINUTE, 120 * scale) },
   pushSubscriptions: { ip: limiter('push-subscriptions-ip', 15 * MINUTE, 30 * scale) },
+  /** Inbox reads and actions (badge refresh, paging, mark read / delete). */
+  inbox: { ip: limiter('inbox-ip', 15 * MINUTE, 600 * scale) },
+  /** Real-time stream (re)connections: each tab / app reconnects about once per access-token lifetime. */
+  inboxStream: { ip: limiter('inbox-stream-ip', 15 * MINUTE, 120 * scale) },
 };

@@ -11,6 +11,7 @@ import { otpEmail } from '../../services/email/email.templates.js';
 import { ApiError, type FieldErrors } from '../../utils/ApiError.js';
 import { generateToken, hashToken, maskEmail } from '../../utils/crypto.js';
 import { LEGAL_DOCUMENT_VERSIONS } from '../legal/legal-documents.js';
+import { dispatchNotification } from '../notifications/notification.publisher.js';
 import { toPublicUser, UserModel, type PublicUser, type UserDocument } from '../users/user.model.js';
 import type {
   ChangePasswordInput,
@@ -31,7 +32,7 @@ import {
   verifyOtp,
   type OtpCheck,
 } from './otp.service.js';
-import { createSession, revokeAllSessions, type SessionTokens } from './token.service.js';
+import { createSession, revokeAllSessions, verifyAccessToken, type SessionTokens } from './token.service.js';
 
 // ---------------------------------------------------------------------------
 // Policy
@@ -257,7 +258,11 @@ export async function verifyEmail(input: { verificationToken: string; otp: strin
     { returnDocument: 'after' },
   );
   if (!activated) throw ApiError.conflict('تم تفعيل هذا الحساب بالفعل، يمكنك تسجيل الدخول', { code: 'ALREADY_VERIFIED' });
-  return startSession(activated, ctx);
+  const session = await startSession(activated, ctx);
+  // The account exists for good only once verified (unverified sign-ups expire): welcome it now.
+  // One per account (event key), never a "new login" for this first session.
+  dispatchNotification({ userId: activated._id, type: 'account_created', eventKey: 'account_created', platform: ctx.platform });
+  return session;
 }
 
 export async function resendVerification(verificationToken: string): Promise<Omit<VerificationTicket, 'verificationToken'>> {
@@ -328,7 +333,12 @@ export async function login(input: LoginInput, ctx: RequestContext): Promise<Log
     };
   }
 
-  return { kind: 'session', session: await startSession(user, ctx) };
+  const session = await startSession(user, ctx);
+  // One notification per new session: a retried request that fails creates no session (and no
+  // notification); replaying the event for the same session is ignored (event key).
+  const { sessionId } = verifyAccessToken(session.tokens.accessToken);
+  dispatchNotification({ userId: user._id, type: 'new_login', eventKey: `login:${sessionId}`, platform: ctx.platform, at: new Date(now) });
+  return { kind: 'session', session };
 }
 
 export async function getCurrentUser(userId: string): Promise<PublicUser> {
@@ -398,6 +408,7 @@ export async function verifyPasswordResetOtp(input: EmailOtpInput): Promise<{ re
  */
 export async function resetPassword(input: ResetPasswordInput): Promise<void> {
   const passwordHash = await hashPassword(input.newPassword);
+  let reset: { user: Types.ObjectId; grantId: Types.ObjectId; at: Date } | null = null;
 
   await mongoose.connection.transaction(async (session) => {
     const now = new Date();
@@ -417,13 +428,24 @@ export async function resetPassword(input: ResetPasswordInput): Promise<void> {
 
     await invalidateOtp(grant.user, 'password_reset', { session });
     await revokeAllSessions(grant.user, 'password_reset', { session });
+    reset = { user: grant.user as Types.ObjectId, grantId: grant._id as Types.ObjectId, at: now };
   });
+
+  // Only after the transaction committed (never for a mere reset request or a wrong code).
+  // One per reset grant: the grant is single-use, so the event cannot repeat.
+  const done = reset as { user: Types.ObjectId; grantId: Types.ObjectId; at: Date } | null;
+  if (done) dispatchNotification({ userId: done.user, type: 'password_reset', eventKey: `password_reset:${done.grantId.toString()}`, at: done.at });
 }
 
 // ---------------------------------------------------------------------------
 // Change password (authenticated). Used by the future Change Password screen.
 // ---------------------------------------------------------------------------
-export async function changePassword(userId: string, currentSessionId: string, input: ChangePasswordInput): Promise<{ revokedSessions: number }> {
+export async function changePassword(
+  userId: string,
+  currentSessionId: string,
+  input: ChangePasswordInput,
+  platform?: ClientPlatform,
+): Promise<{ revokedSessions: number }> {
   const user = await UserModel.findById(userId).select('+passwordHash');
   if (!user) throw ApiError.unauthorized();
   if (!(await bcrypt.compare(input.currentPassword, user.passwordHash))) {
@@ -431,10 +453,19 @@ export async function changePassword(userId: string, currentSessionId: string, i
   }
   const passwordHash = await hashPassword(input.newPassword);
   let revokedSessions = 0;
+  const changedAt = new Date();
   await mongoose.connection.transaction(async (session) => {
-    await UserModel.updateOne({ _id: user._id }, { $set: { passwordHash, passwordChangedAt: new Date() } }, { session });
+    await UserModel.updateOne({ _id: user._id }, { $set: { passwordHash, passwordChangedAt: changedAt } }, { session });
     // Other devices are signed out; the device that changed the password stays signed in.
     revokedSessions = await revokeAllSessions(user._id as Types.ObjectId, 'password_change', { exceptSessionId: currentSessionId, session });
+  });
+  // After commit; one per change (keyed by its timestamp).
+  dispatchNotification({
+    userId: user._id,
+    type: 'password_changed',
+    eventKey: `password_changed:${changedAt.getTime()}`,
+    at: changedAt,
+    ...(platform && { platform }),
   });
   return { revokedSessions };
 }

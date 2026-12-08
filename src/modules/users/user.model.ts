@@ -46,6 +46,24 @@ const userSchema = new Schema(
     /** Unverified accounts are deleted automatically after this date (TTL index below). Unset once verified. */
     verificationExpiresAt: { type: Date },
 
+    /**
+     * Notification preference, shared by every device of the account (website and app).
+     * `pushEnabled: false` stops external push (browser / phone) to all the user's devices; the
+     * in-app inbox keeps receiving notifications regardless. A device additionally needs its own
+     * OS / browser permission and a registered subscription: this flag alone never means a device
+     * can show notifications. Absent on older accounts, which behave as enabled.
+     */
+    notificationSettings: {
+      type: new Schema(
+        {
+          pushEnabled: { type: Boolean, required: true, default: true },
+          updatedAt: { type: Date, required: true },
+        },
+        { _id: false, strict: 'throw' },
+      ),
+      default: undefined,
+    },
+
     // Credentials / login protection
     passwordChangedAt: { type: Date },
     failedLoginAttempts: { type: Number, required: true, default: 0, min: 0 },
