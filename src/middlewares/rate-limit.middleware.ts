@@ -72,4 +72,9 @@ export const rateLimiters = {
   inbox: { ip: limiter('inbox-ip', 15 * MINUTE, 600 * scale) },
   /** Real-time stream (re)connections: each tab / app reconnects about once per access-token lifetime. */
   inboxStream: { ip: limiter('inbox-stream-ip', 15 * MINUTE, 120 * scale) },
+  /** Public service catalogue and health-check flow (read-only, loaded on every app / site visit). */
+  catalog: { ip: limiter('catalog-ip', 15 * MINUTE, 900 * scale) },
+  /** Admin Dashboard API (signed-in admins only). */
+  admin: { ip: limiter('admin-ip', 15 * MINUTE, 1500 * scale) },
+  adminUploads: { ip: limiter('admin-uploads-ip', 60 * MINUTE, 60 * scale) },
 };

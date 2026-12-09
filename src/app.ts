@@ -96,6 +96,24 @@ export function createApp(): Express {
     }
   });
 
+  // Images uploaded from the Admin Dashboard (service images). Read-only, no directory listing,
+  // loadable by the website on another origin (helmet's default CORP is same-origin).
+  app.use(
+    '/uploads',
+    express.static(env.uploadsDir, {
+      index: false,
+      dotfiles: 'deny',
+      fallthrough: true,
+      maxAge: '7d',
+      immutable: true,
+      setHeaders: (res) => {
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'");
+      },
+    }),
+  );
+
   // Feature routes
   app.use('/api', apiRouter);
 

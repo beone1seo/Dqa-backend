@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import { adminRouter } from '../modules/admin/admin.routes.js';
 import { authRouter } from '../modules/auth/auth.routes.js';
+import { catalogRouter } from '../modules/catalog/catalog.routes.js';
 import { notificationsRouter } from '../modules/notifications/notifications.routes.js';
 
 /**
@@ -13,3 +15,7 @@ export const apiRouter = Router();
 
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/notifications', notificationsRouter);
+// Admin Dashboard (role admin only).
+apiRouter.use('/admin', adminRouter);
+// Public services catalogue and quick health check (GET /api/services, GET /api/health-check).
+apiRouter.use(catalogRouter);

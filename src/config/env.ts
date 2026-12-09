@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import path from 'node:path';
 import { z } from 'zod';
 import { createLogger } from '../utils/logger.js';
 
@@ -63,6 +64,9 @@ const envSchema = z
     VAPID_PUBLIC_KEY: optionalString,
     VAPID_PRIVATE_KEY: optionalString,
     VAPID_SUBJECT: optionalString,
+
+    // Admin uploads (service images). Optional: defaults to ./uploads next to the running app.
+    UPLOADS_DIR: optionalString,
   })
   .superRefine((value, ctx) => {
     const production = value.NODE_ENV === 'production';
@@ -132,6 +136,8 @@ export const env = Object.freeze({
   trustProxy: raw.TRUST_PROXY ?? (isProduction ? 1 : 0),
   /** Allowed browser origins, parsed from the comma-separated WEB_URL. */
   webOrigins: parseOrigins(raw.WEB_URL),
+  /** Absolute folder for files uploaded from the Admin Dashboard (served at /uploads). */
+  uploadsDir: path.resolve(raw.UPLOADS_DIR ?? 'uploads'),
 
   auth: Object.freeze({
     accessTokenSecret: raw.JWT_ACCESS_SECRET,

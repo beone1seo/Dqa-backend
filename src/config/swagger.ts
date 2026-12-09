@@ -183,7 +183,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
         // ------------------------------------------------------------ auth
         PublicUser: {
           type: 'object',
-          required: ['id', 'firstName', 'secondName', 'thirdName', 'email', 'phone', 'annualTransactionVolume', 'isEmailVerified', 'createdAt'],
+          required: ['id', 'firstName', 'secondName', 'thirdName', 'email', 'phone', 'annualTransactionVolume', 'isEmailVerified', 'role', 'createdAt'],
           properties: {
             id: { type: 'string' },
             firstName: { type: 'string' },
@@ -193,6 +193,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
             phone: { type: 'string', description: 'E.164 Egyptian mobile number.', example: '+201012345678' },
             annualTransactionVolume: { $ref: '#/components/schemas/AnnualTransactionVolumeNullable' },
             isEmailVerified: { type: 'boolean' },
+            role: { type: 'string', enum: ['user', 'admin'], description: 'admin opens the Admin Dashboard on the website.' },
             createdAt: { type: 'string', format: 'date-time' },
           },
         },

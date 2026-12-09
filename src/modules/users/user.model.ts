@@ -1,6 +1,9 @@
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { ANNUAL_TRANSACTION_VOLUMES } from '../auth/auth.rules.js';
 
+export const USER_ROLES = ['user', 'admin'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
 /**
  * DQA user account. Shared by the mobile app and the website (one account, one collection).
  *
@@ -69,6 +72,13 @@ const userSchema = new Schema(
     failedLoginAttempts: { type: Number, required: true, default: 0, min: 0 },
     lockedUntil: { type: Date },
     lastLoginAt: { type: Date },
+
+    /**
+     * Authorization role. Every account is a normal `user`; `admin` is only granted by the
+     * server-side setup script (npm run admin:create), never through the public API (the register
+     * schema is strict and has no role field). Absent on older accounts, which are normal users.
+     */
+    role: { type: String, enum: USER_ROLES, required: true, default: 'user' },
   },
   { timestamps: true, strict: 'throw', versionKey: false },
 );
@@ -78,6 +88,8 @@ userSchema.index({ phone: 1 }, { unique: true, name: 'uniq_phone' });
 userSchema.index({ verificationTokenHash: 1 }, { unique: true, sparse: true, name: 'uniq_verification_token' });
 // TTL: abandoned (never verified) registrations are purged, releasing their email and phone.
 userSchema.index({ verificationExpiresAt: 1 }, { expireAfterSeconds: 0, name: 'ttl_unverified_accounts' });
+// Admin users list (newest first).
+userSchema.index({ createdAt: -1 }, { name: 'by_created_at' });
 
 export type User = InferSchemaType<typeof userSchema>;
 export const UserModel = model('User', userSchema);
@@ -93,6 +105,8 @@ export interface PublicUser {
   phone: string;
   annualTransactionVolume: string | null;
   isEmailVerified: boolean;
+  /** `admin` opens the Admin Dashboard on the website; everyone else is `user`. */
+  role: UserRole;
   createdAt: string;
 }
 
@@ -106,6 +120,7 @@ export function toPublicUser(user: UserDocument): PublicUser {
     phone: user.phone,
     annualTransactionVolume: user.annualTransactionVolume ?? null,
     isEmailVerified: user.isEmailVerified,
+    role: user.role === 'admin' ? 'admin' : 'user',
     createdAt: user.createdAt.toISOString(),
   };
 }

@@ -33,6 +33,8 @@ Health check: `GET http://localhost:5000/health` reports the service and databas
 | `npx tsc`           | Compile TypeScript to `dist/` only, keeping dev dependencies (use this locally) |
 | `npm start`         | Run the compiled server from `dist/`               |
 | `npm test`          | API contract tests (no database, no emails sent)   |
+| `npm run admin:create` | Create the first admin (or `--promote <email>` / `--demote <email>` an existing account). Prompts for the data, or reads `ADMIN_EMAIL`, `ADMIN_PHONE`, `ADMIN_FIRST_NAME`, `ADMIN_SECOND_NAME`, `ADMIN_THIRD_NAME`, `ADMIN_PASSWORD` from the environment. In production (compiled): `node dist/scripts/create-admin.js` |
+| `npm run seed:catalog` | Optional one-time import of the original services catalogue and health-check question into **empty** collections (does nothing if data exists). Production: `node dist/scripts/seed-catalog.js` |
 
 ## Environment variables
 
@@ -53,6 +55,7 @@ the configuration at startup and exits with a clear message if something is miss
 | `LOG_LEVEL` | no | `debug`, `info` (default), `warn`, `error` or `silent` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | for email | SMTP delivery of verification / reset codes |
 | `EMAIL_DEV_OUTBOX_DIR` | dev only | Without SMTP, write emails as files to this folder instead of sending (refused in production) |
+| `UPLOADS_DIR` | no | Folder for images uploaded from the Admin Dashboard (served at `/uploads/...`). Default `./uploads`; in production point it at a persistent disk so uploads survive redeploys |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | for web push | Web Push keys. Generate with `node -e "console.log(require('web-push').generateVAPIDKeys())"`; the subject is `mailto:you@domain` or an `https://` URL |
 
 Generate secrets with:
@@ -90,6 +93,38 @@ blocked.
 - `GET /web-push/public-key`: VAPID public key for browsers
 - `PUT /subscriptions`: register a browser Web Push subscription or an Expo push token (guest, or tied to the signed-in user)
 - `POST /subscriptions/remove`: remove a subscription
+
+**Services catalogue and quick health check (public)**: read by the website and the mobile app;
+content is managed from the Admin Dashboard (no client holds a copy).
+
+- `GET /api/services` → `{ services }`: active tree (main services → sub-services, any depth). Nodes
+  are addressed by slug path; a deactivated node hides its whole branch; `category` and
+  `bookingAction` are inherited from the nearest ancestor.
+- `GET /api/health-check` → the published flow: questions, options (each `action` is
+  `{type:"service", path:[slugs]}`, `{type:"question", questionId}` or `{type:"emergency"}`; options
+  with a missing or inactive target are omitted), and the emergency screen with its button action
+  (`contact`, `phone`, `whatsapp`, `url` or `service`).
+
+**Admin – `/api/admin`** (signed-in **and** `role: "admin"`, checked against the database on every
+request; others get 403 `ADMIN_REQUIRED`). Admins are only created by `npm run admin:create`;
+there is no way to become admin through the API.
+
+- `GET /overview`: users / services / health-check statistics and configuration warnings
+- `GET /icons`: icon names accepted for services and answers (all render on web and mobile)
+- `POST /uploads/image` (multipart `file`, PNG/JPEG/WebP ≤ 2 MB) → `{ url }`
+- Services: `GET /services` (flat list with `parentId`, `depth`, `referenceCount`), `POST /services`,
+  `PATCH /services/:id` (a new `parentId` moves the node with its sub-services), `PUT /services/reorder`
+  `{ parentId, orderedIds }`, `GET /services/:id/impact`, `DELETE /services/:id[?force=true]`.
+  Deleting a node that has sub-services or is used by the health check returns 409 `SERVICE_IN_USE`
+  with the impact; with `force=true` the sub-services are deleted and the referencing answers are
+  reset to "no destination" (the emergency button falls back to "contact").
+- Health check: `GET /health-check` (settings, questions, warnings), `PUT /health-check/settings`,
+  `POST /health-check/questions`, `PATCH /health-check/questions/:id`, `PUT /health-check/questions/reorder`,
+  `GET /health-check/questions/:id/impact`, `DELETE /health-check/questions/:id[?force=true]`
+  (409 `QUESTION_IN_USE` when answers lead to it or it is the start question).
+- Users: `GET /users` (`search` by name / email / phone, `status`, `role`, `volume`, `push`,
+  `from` / `to` (YYYY-MM-DD), `sort`, `page`, `limit`), `GET /users/details?email=`. Responses carry
+  readable profile data only: no internal ids, password hashes, tokens or OTP data.
 
 ## Response format
 
