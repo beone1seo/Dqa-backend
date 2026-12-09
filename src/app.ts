@@ -11,6 +11,8 @@ import { getRequestId, requestContext } from './middlewares/request-context.midd
 import { rejectOperatorInjection } from './middlewares/request-guard.middleware.js';
 import { apiRouter } from './routes/index.js';
 import { ApiResponse, type ErrorBody } from './utils/ApiResponse.js';
+import swaggerUi from "swagger-ui-express";
+import swaggerSpec from "./config/swagger.js";
 
 export function createApp(): Express {
   const app = express();
@@ -30,8 +32,46 @@ export function createApp(): Express {
   app.use(cookieParser());
   app.use(rejectOperatorInjection);
 
+  // Swagger API Documentation
+  app.use(
+    '/api-docs',
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec)
+  );
+
   // Infrastructure: health check for the host / uptime monitors. 200 when the database is
   // connected, 503 otherwise. Exposes no configuration or secrets.
+  /**
+   * @openapi
+   * /health:
+   *   get:
+   *     tags: [Health]
+   *     summary: Service health (database connectivity)
+   *     description: No X-DQA-Client header required.
+   *     responses:
+   *       200:
+   *         description: Service is healthy.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               allOf:
+   *                 - $ref: '#/components/schemas/SuccessResponse'
+   *                 - type: object
+   *                   properties:
+   *                     data:
+   *                       $ref: '#/components/schemas/HealthStatus'
+   *       503:
+   *         description: Database is not connected (DATABASE_UNAVAILABLE); `details` holds the same health object.
+   *         content:
+   *           application/json:
+   *             schema:
+   *               allOf:
+   *                 - $ref: '#/components/schemas/ErrorResponse'
+   *                 - type: object
+   *                   properties:
+   *                     details:
+   *                       $ref: '#/components/schemas/HealthStatus'
+   */
   app.get('/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const health = {
