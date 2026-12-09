@@ -6,7 +6,7 @@ import { NotificationModel, toPublicNotification, type InboxPlatform } from './n
 import { isDuplicateKey, unreadCounts } from './notification.publisher.js';
 import { hasOpenStreams, publish } from './notification.realtime.js';
 import { deliverMessages, liveSubscription, type PushMessage, type PushTarget } from './notification.sender.js';
-import { PushSubscriptionModel } from './push-subscription.model.js';
+import { PushSubscriptionModel, type PushChannel } from './push-subscription.model.js';
 
 const log = createLogger('campaigns');
 
@@ -74,7 +74,7 @@ async function claimNext(): Promise<Campaign | null> {
 }
 
 const platformsOf = (platform: Campaign['platform']): InboxPlatform[] => (platform === 'both' ? ['web', 'mobile'] : [platform as InboxPlatform]);
-const channelOf = (platform: InboxPlatform) => (platform === 'web' ? 'web' : 'expo');
+const channelOf = (platform: InboxPlatform): PushChannel => (platform === 'web' ? 'web' : 'expo');
 
 type UserRow = { _id: Types.ObjectId; notificationSettings?: { pushEnabled?: boolean | null } | null };
 
@@ -97,8 +97,14 @@ const plainParams = (params: unknown): Record<string, string> | undefined => {
   return Object.keys(object).length ? { ...object } : undefined;
 };
 
-const copyDestination = (stored: { screen: string; params?: unknown } | null | undefined) =>
-  stored ? { screen: stored.screen, ...(plainParams(stored.params) && { params: plainParams(stored.params) }) } : null;
+/** Deep link of an inbox entry: `params` is omitted when empty (never an explicit undefined). */
+type CampaignDeepLink = { screen: string; params?: Record<string, string> };
+
+const copyDestination = (stored: { screen: string; params?: unknown } | null | undefined): CampaignDeepLink | null => {
+  if (!stored) return null;
+  const params = plainParams(stored.params);
+  return params ? { screen: stored.screen, params } : { screen: stored.screen };
+};
 
 async function run(campaign: Campaign): Promise<void> {
   const id = campaign._id;
@@ -140,9 +146,9 @@ interface BatchInput {
   campaign: Campaign;
   users: UserRow[];
   platforms: InboxPlatform[];
-  channels: string[];
-  webDestination: { screen: string; params?: Record<string, string> } | null;
-  appDestination: { screen: string; params?: Record<string, string> } | null;
+  channels: PushChannel[];
+  webDestination: CampaignDeepLink | null;
+  appDestination: CampaignDeepLink | null;
 }
 
 async function processBatch(input: BatchInput): Promise<Record<string, number>> {
