@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, ensureIndexes } from './config/database.js';
 import { env } from './config/env.js';
+import { ensureInitialCatalogOnStartup } from './modules/catalog/catalog-seed.js';
 import { reportEmailConfiguration } from './services/email/email.service.js';
 import { createLogger, serializeError } from './utils/logger.js';
 
@@ -44,6 +45,10 @@ async function bootstrap(): Promise<void> {
 
   // 2. Production does not auto-build indexes on every model load; create missing ones once.
   if (env.isProduction) await ensureIndexes();
+
+  // 2b. A fresh database gets the original services catalogue and quick health check, once.
+  //     Existing content is never touched; a failure is logged and does not stop the API.
+  await ensureInitialCatalogOnStartup();
 
   // 3. Report whether OTP emails can be delivered (does not block startup).
   void reportEmailConfiguration();

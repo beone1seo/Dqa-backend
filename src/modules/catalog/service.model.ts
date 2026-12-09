@@ -1,6 +1,10 @@
 import { model, Schema, Types, type InferSchemaType } from 'mongoose';
 import { DEFAULT_SERVICE_ICON, SERVICE_ICONS } from './service-icons.js';
 
+/** How a service is pictured on cards and lists: its icon, or its image (falls back to the icon when no image is set). */
+export const SERVICE_VISUAL_TYPES = ['icon', 'image'] as const;
+export type ServiceVisualType = (typeof SERVICE_VISUAL_TYPES)[number];
+
 /**
  * One node of the DQA service catalogue. Main services and sub-services share this collection:
  * a main service has `parent: null`, a sub-service points at its parent (any depth).
@@ -25,9 +29,27 @@ const serviceSchema = new Schema(
     /** Small label above the title ("خدمات قانونية"). Main services; children inherit their root's. */
     category: { type: String, trim: true, maxlength: 60, default: '' },
     description: { type: String, trim: true, maxlength: 600, default: '' },
+    /** Short line under the title (cards and the service page). */
+    subtitle: { type: String, trim: true, maxlength: 200, default: '' },
     icon: { type: String, enum: SERVICE_ICONS, default: DEFAULT_SERVICE_ICON },
     /** Optional image: an uploaded file path (/uploads/...) or an https URL. */
     imageUrl: { type: String, trim: true, maxlength: 500, default: '' },
+    /** Cards show the icon (default) or the image above (icon again when no image is set). Older documents: icon. */
+    visualType: { type: String, enum: SERVICE_VISUAL_TYPES, default: 'icon' },
+
+    // Service page appearance (website; the app also shows the header image).
+    /** Header / hero image of the service page. */
+    heroImageUrl: { type: String, trim: true, maxlength: 500, default: '' },
+    /** Heading of the service page; empty = title. */
+    pageTitle: { type: String, trim: true, maxlength: 160, default: '' },
+    /** Text under the page heading; empty = intro, then description. */
+    pageDescription: { type: String, trim: true, maxlength: 600, default: '' },
+
+    // SEO: website only, never sent to the mobile app.
+    seoTitle: { type: String, trim: true, maxlength: 120, default: '' },
+    seoDescription: { type: String, trim: true, maxlength: 320, default: '' },
+    /** Open Graph image for social previews; empty = header image, then card image. */
+    ogImageUrl: { type: String, trim: true, maxlength: 500, default: '' },
     /** Heading above the sub-services of the expanded card ("الخدمات الفرعية لتأسيس الشركات:"). */
     subServicesHeading: { type: String, trim: true, maxlength: 160, default: '' },
     /** Hero text of the sub-services screen (reference 17). */

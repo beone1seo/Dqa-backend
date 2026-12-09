@@ -3,7 +3,7 @@ import { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { HealthCheckQuestionModel, HealthCheckSettingsModel, type OptionLean } from '../health-check/health-check.model.js';
 import { DEFAULT_SERVICE_ICON } from './service-icons.js';
-import { ServiceModel, type ServiceLean } from './service.model.js';
+import { ServiceModel, type ServiceLean, type ServiceVisualType } from './service.model.js';
 import type { CreateServiceInput, ReorderServicesInput, UpdateServiceInput } from './services.validation.js';
 
 // ---------------------------------------------------------------------------
@@ -18,8 +18,16 @@ export interface PublicServiceNode {
   /** Own category, or the main service's when the node has none. */
   category: string;
   description: string;
+  subtitle: string;
   icon: string;
   imageUrl: string;
+  /** `image` only when an image is set; otherwise the icon is shown. */
+  visualType: ServiceVisualType;
+  /** Header image of the service page ('' = none). */
+  heroImageUrl: string;
+  /** Service page heading and text ('' = use title / intro / description). */
+  pageTitle: string;
+  pageDescription: string;
   subServicesHeading: string;
   intro: string;
   /** Own call to action, or the nearest ancestor's. */
@@ -27,6 +35,8 @@ export interface PublicServiceNode {
   keywords: string;
   /** Main services only: shown on Home. */
   showOnHome: boolean;
+  /** Website only (absent in responses to the mobile app). */
+  seo?: { title: string; description: string; ogImageUrl: string };
   children: PublicServiceNode[];
 }
 
@@ -38,8 +48,16 @@ const PUBLIC_FIELDS = {
   listTitle: 1,
   category: 1,
   description: 1,
+  subtitle: 1,
   icon: 1,
   imageUrl: 1,
+  visualType: 1,
+  heroImageUrl: 1,
+  pageTitle: 1,
+  pageDescription: 1,
+  seoTitle: 1,
+  seoDescription: 1,
+  ogImageUrl: 1,
   subServicesHeading: 1,
   intro: 1,
   bookingAction: 1,
@@ -58,8 +76,16 @@ type TreeSource = Pick<
   | 'listTitle'
   | 'category'
   | 'description'
+  | 'subtitle'
   | 'icon'
   | 'imageUrl'
+  | 'visualType'
+  | 'heroImageUrl'
+  | 'pageTitle'
+  | 'pageDescription'
+  | 'seoTitle'
+  | 'seoDescription'
+  | 'ogImageUrl'
   | 'subServicesHeading'
   | 'intro'
   | 'bookingAction'
@@ -68,6 +94,11 @@ type TreeSource = Pick<
   | 'isActive'
   | 'showOnHome'
 >;
+
+/** Image shown on cards: only when the admin chose "image" and an image exists (older records: icon). */
+function effectiveVisual(node: { visualType?: string | null; imageUrl?: string | null }): ServiceVisualType {
+  return node.visualType === 'image' && node.imageUrl ? 'image' : 'icon';
+}
 
 /** Groups nodes by parent id ('' for main services), each group sorted by order then title. */
 function childrenIndex<T extends { parent?: Types.ObjectId | null; order: number; title: string }>(nodes: readonly T[]) {
@@ -84,9 +115,10 @@ function childrenIndex<T extends { parent?: Types.ObjectId | null; order: number
 
 /**
  * Active service tree. A node is public only if it and all its ancestors are active, so
- * deactivating a service hides its whole branch.
+ * deactivating a service hides its whole branch. SEO metadata is included only for the website
+ * (`includeSeo`); the mobile app never receives it.
  */
-export async function getPublicServiceTree(): Promise<PublicServiceNode[]> {
+export async function getPublicServiceTree(options: { includeSeo: boolean }): Promise<PublicServiceNode[]> {
   const nodes = (await ServiceModel.find({}, PUBLIC_FIELDS).lean()) as unknown as TreeSource[];
   const byParent = childrenIndex(nodes);
 
@@ -102,13 +134,21 @@ export async function getPublicServiceTree(): Promise<PublicServiceNode[]> {
           listTitle: node.listTitle ?? '',
           category,
           description: node.description ?? '',
+          subtitle: node.subtitle ?? '',
           icon: node.icon,
           imageUrl: node.imageUrl ?? '',
+          visualType: effectiveVisual(node),
+          heroImageUrl: node.heroImageUrl ?? '',
+          pageTitle: node.pageTitle ?? '',
+          pageDescription: node.pageDescription ?? '',
           subServicesHeading: node.subServicesHeading ?? '',
           intro: node.intro ?? '',
           bookingAction,
           keywords: node.keywords ?? '',
           showOnHome: parentKey === '' ? node.showOnHome : false,
+          ...(options.includeSeo && {
+            seo: { title: node.seoTitle ?? '', description: node.seoDescription ?? '', ogImageUrl: node.ogImageUrl ?? '' },
+          }),
           children: build(node._id.toString(), { category, bookingAction }),
         };
       });
@@ -149,8 +189,17 @@ export interface AdminService {
   listTitle: string;
   category: string;
   description: string;
+  subtitle: string;
   icon: string;
   imageUrl: string;
+  /** As chosen by the admin (the public API falls back to the icon when no image is set). */
+  visualType: ServiceVisualType;
+  heroImageUrl: string;
+  pageTitle: string;
+  pageDescription: string;
+  seoTitle: string;
+  seoDescription: string;
+  ogImageUrl: string;
   subServicesHeading: string;
   intro: string;
   bookingAction: string;
@@ -174,8 +223,16 @@ function toAdminService(node: ServiceLean, referenceCount = 0): AdminService {
     listTitle: node.listTitle ?? '',
     category: node.category ?? '',
     description: node.description ?? '',
+    subtitle: node.subtitle ?? '',
     icon: node.icon,
     imageUrl: node.imageUrl ?? '',
+    visualType: node.visualType === 'image' ? 'image' : 'icon',
+    heroImageUrl: node.heroImageUrl ?? '',
+    pageTitle: node.pageTitle ?? '',
+    pageDescription: node.pageDescription ?? '',
+    seoTitle: node.seoTitle ?? '',
+    seoDescription: node.seoDescription ?? '',
+    ogImageUrl: node.ogImageUrl ?? '',
     subServicesHeading: node.subServicesHeading ?? '',
     intro: node.intro ?? '',
     bookingAction: node.bookingAction ?? '',
@@ -268,8 +325,16 @@ export async function createService(input: CreateServiceInput): Promise<AdminSer
       listTitle: input.listTitle ?? '',
       category: input.category ?? '',
       description: input.description ?? '',
+      subtitle: input.subtitle ?? '',
       icon: input.icon ?? DEFAULT_SERVICE_ICON,
       imageUrl: input.imageUrl ?? '',
+      visualType: input.visualType ?? 'icon',
+      heroImageUrl: input.heroImageUrl ?? '',
+      pageTitle: input.pageTitle ?? '',
+      pageDescription: input.pageDescription ?? '',
+      seoTitle: input.seoTitle ?? '',
+      seoDescription: input.seoDescription ?? '',
+      ogImageUrl: input.ogImageUrl ?? '',
       subServicesHeading: input.subServicesHeading ?? '',
       intro: input.intro ?? '',
       bookingAction: input.bookingAction ?? '',

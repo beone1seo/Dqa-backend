@@ -1,94 +1,30 @@
 /**
- * Imports the initial service catalogue and quick health check into the database, so the website
- * and app have content before an admin builds their own. It only writes into EMPTY collections:
- * services are imported only if there are no services at all, and the health check only if there
- * are no questions. Running it again changes nothing. Everything can then be edited, reordered or
- * deleted from the Admin Dashboard.
+ * Imports the initial service catalogue and quick health check into an EMPTY database.
+ *
+ * The server already does this automatically at start-up (modules/catalog/catalog-seed.ts); this
+ * script is a manual trigger of the same idempotent logic: services are imported only if there are
+ * none at all, the health check only if there are no questions, at most once per database, and
+ * nothing an admin created is ever changed.
  *
  *   npm run seed:catalog                  (development, TypeScript)
  *   node dist/scripts/seed-catalog.js     (production, compiled)
  */
-import type { Types } from 'mongoose';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
-import { DEFAULT_SERVICE_ICON, isServiceIcon } from '../modules/catalog/service-icons.js';
-import { ServiceModel } from '../modules/catalog/service.model.js';
-import { getSettingsDoc, HealthCheckQuestionModel, HealthCheckSettingsModel } from '../modules/health-check/health-check.model.js';
-import { SEED_HEALTH_CHECK, SEED_SERVICES, type SeedService } from './seed-data/initial-catalog.js';
+import { ensureInitialCatalog } from '../modules/catalog/catalog-seed.js';
 
-async function insertTree(nodes: readonly SeedService[], parent: Types.ObjectId | null, ancestors: Types.ObjectId[]): Promise<number> {
-  let count = 0;
-  for (const [order, node] of nodes.entries()) {
-    const { children, icon, ...fields } = node;
-    const created = await ServiceModel.create({
-      ...fields,
-      icon: isServiceIcon(icon) ? icon : DEFAULT_SERVICE_ICON,
-      parent,
-      ancestors,
-      order,
-      isActive: true,
-      showOnHome: fields.showOnHome ?? true,
-    });
-    count += 1;
-    if (children?.length) count += await insertTree(children, created._id, [...ancestors, created._id]);
-  }
-  return count;
-}
+const DESCRIBE = {
+  imported: 'imported',
+  kept: 'content already exists: kept as is',
+  'done-before': 'already initialised earlier: skipped',
+} as const;
 
 async function main() {
   await connectDatabase();
   try {
-    if ((await ServiceModel.estimatedDocumentCount()) === 0) {
-      const count = await insertTree(SEED_SERVICES, null, []);
-      console.log(`Services imported: ${count}.`);
-    } else {
-      console.log('Services already exist: skipped.');
-    }
-
-    if ((await HealthCheckQuestionModel.estimatedDocumentCount()) === 0) {
-      const { settings, question } = SEED_HEALTH_CHECK;
-      const slugs = question.options.flatMap((o) => (o.serviceSlug ? [o.serviceSlug] : []));
-      const services = await ServiceModel.find({ slug: { $in: slugs } }, { slug: 1 }).lean();
-      const idOf = new Map<string, Types.ObjectId>(services.map((s): [string, Types.ObjectId] => [s.slug, s._id]));
-      const created = await HealthCheckQuestionModel.create({
-        text: question.text,
-        hint: question.hint,
-        stepLabel: question.stepLabel,
-        stepCaption: question.stepCaption,
-        order: 0,
-        isActive: true,
-        options: question.options.map((o, order) => {
-          const service = o.serviceSlug ? idOf.get(o.serviceSlug) : undefined;
-          return {
-            label: o.label,
-            description: o.description,
-            icon: isServiceIcon(o.icon) ? o.icon : DEFAULT_SERVICE_ICON,
-            order,
-            action: o.serviceSlug
-              ? service
-                ? { type: 'service' as const, service }
-                : { type: 'none' as const }
-              : { type: 'emergency' as const },
-          };
-        }),
-      });
-      await getSettingsDoc();
-      await HealthCheckSettingsModel.updateOne(
-        { key: 'default' },
-        {
-          $set: {
-            title: settings.title,
-            badge: settings.badge,
-            heroTitle: settings.heroTitle,
-            heroText: settings.heroText,
-            startQuestion: created._id,
-            emergency: { ...settings.emergency, action: { ...settings.emergency.action, service: null } },
-          },
-        },
-      );
-      console.log('Quick health check imported.');
-    } else {
-      console.log('Health check questions already exist: skipped.');
-    }
+    const outcome = await ensureInitialCatalog();
+    const created = outcome.services === 'imported' ? ` (${outcome.servicesCreated} services and sub-services)` : '';
+    console.log(`Services: ${DESCRIBE[outcome.services]}${created}.`);
+    console.log(`Quick health check: ${DESCRIBE[outcome.healthCheck]}.`);
   } finally {
     await disconnectDatabase();
   }

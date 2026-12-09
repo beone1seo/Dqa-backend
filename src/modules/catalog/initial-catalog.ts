@@ -1,9 +1,9 @@
 /**
  * One-time initial content for the database: the service catalogue and quick health check that
  * the apps used to ship hard-coded (source: "المطلوب لعمل تطبيق موبايل محاسبي.pdf" and the approved
- * designs 12, 13, 14, 16, 17). Imported by `npm run seed:catalog` into an EMPTY database only;
- * after that, the Admin Dashboard is the only source of truth. Nothing in the API or the apps
- * reads this file.
+ * designs 12, 13, 14, 16, 17). Imported automatically at server start (catalog-seed.ts) into an
+ * EMPTY catalogue, once; after that, the Admin Dashboard is the only source of truth. Neither the
+ * public API nor the website / app read this file.
  */
 
 export interface SeedService {
@@ -137,7 +137,7 @@ export const SEED_SERVICES: SeedService[] = [
     intro: INTRO,
     bookingAction: 'احصل على عرض سعر لباقة الالتزامات الشهرية من مكتب دقة',
     keywords: 'التزامات شهرية إدارة محاسبية باقة دفاتر فواتير محاسب تجارة إلكترونية مطاعم',
-    showOnHome: false,
+    showOnHome: true,
     children: [
       { slug: 'trade-industry', title: 'نشاط تجاري أو صناعي أو استيراد وتصدير', description: 'باقات الإدارة الشهرية حسب متوسط عدد فواتير البيع والشراء.', icon: 'inventory_2' },
       { slug: 'services-contracting', title: 'نشاط خدمي / استشاري / مقاولات / برمجيات', description: 'تعاملات مع شركات القطاع الخاص (B2B) أو مستخلصات مع جهات حكومية.', icon: 'business_center' },
@@ -159,7 +159,7 @@ export const SEED_SERVICES: SeedService[] = [
     intro: INTRO,
     bookingAction: 'اطلب إدارة ملف التأمينات ومكتب العمل الآن مع مكتب دقة',
     keywords: 'تأمينات اجتماعية مكتب العمل ملف تأميني عاملين مقاولات لائحة جزاءات',
-    showOnHome: false,
+    showOnHome: true,
     children: [
       { slug: 'new-insurance-file', title: 'تأسيس وفتح ملف تأميني جديد', description: 'منشأة + صاحب عمل + عاملين.', icon: 'person_add' },
       { slug: 'manage-insurance-file', title: 'إدارة ملف تأميني قائم', description: 'تعيين موظفين، استقالات، إقرارات سنوية، وتفعيل الخدمات الإلكترونية.', icon: 'manage_accounts' },

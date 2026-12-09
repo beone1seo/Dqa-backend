@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
-import { requireClient } from '../../middlewares/request-guard.middleware.js';
+import { getClient, requireClient } from '../../middlewares/request-guard.middleware.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { getPublicHealthCheck } from '../health-check/health-check.service.js';
@@ -9,7 +9,8 @@ import { getPublicServiceTree } from './services.service.js';
 /**
  * Public, read-only content managed from the Admin Dashboard. Open to everyone (guests included):
  *
- *   GET /api/services       active service tree (main services -> sub-services, any depth)
+ *   GET /api/services       active service tree (main services -> sub-services, any depth);
+ *                           with SEO metadata per node for the website only (X-DQA-Client: web)
  *   GET /api/health-check   quick health check flow with resolved destinations
  *
  * Responses must be revalidated on every use (no-cache + ETag), so dashboard changes show up on the
@@ -26,7 +27,8 @@ catalogRouter.get(
   ...guard,
   asyncHandler(async (_req: Request, res: Response) => {
     shortCache(res);
-    ApiResponse.success(res, { services: await getPublicServiceTree() });
+    // SEO metadata is for website pages only; the mobile app never receives it.
+    ApiResponse.success(res, { services: await getPublicServiceTree({ includeSeo: getClient(res) === 'web' }) });
   }),
 );
 

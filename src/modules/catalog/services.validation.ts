@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SERVICE_ICONS } from './service-icons.js';
+import { SERVICE_VISUAL_TYPES } from './service.model.js';
 
 /** 24-hex MongoDB id, validated before any query. */
 export const objectId = z.string({ error: 'معرّف غير صالح' }).regex(/^[a-f0-9]{24}$/i, 'معرّف غير صالح');
@@ -45,8 +46,16 @@ const serviceFields = {
   listTitle: text(200).optional(),
   category: text(60).optional(),
   description: text(600).optional(),
+  subtitle: text(200).optional(),
   icon: iconName.optional(),
   imageUrl: imageUrl.optional(),
+  visualType: z.enum(SERVICE_VISUAL_TYPES, { error: 'اختر أيقونة أو صورة' }).optional(),
+  heroImageUrl: imageUrl.optional(),
+  pageTitle: text(160).optional(),
+  pageDescription: text(600).optional(),
+  seoTitle: text(120).optional(),
+  seoDescription: text(320).optional(),
+  ogImageUrl: imageUrl.optional(),
   subServicesHeading: text(160).optional(),
   intro: text(400).optional(),
   bookingAction: text(160).optional(),

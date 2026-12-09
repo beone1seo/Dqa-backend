@@ -34,7 +34,7 @@ Health check: `GET http://localhost:5000/health` reports the service and databas
 | `npm start`         | Run the compiled server from `dist/`               |
 | `npm test`          | API contract tests (no database, no emails sent)   |
 | `npm run admin:create` | Create the first admin (or `--promote <email>` / `--demote <email>` an existing account). Prompts for the data, or reads `ADMIN_EMAIL`, `ADMIN_PHONE`, `ADMIN_FIRST_NAME`, `ADMIN_SECOND_NAME`, `ADMIN_THIRD_NAME`, `ADMIN_PASSWORD` from the environment. In production (compiled): `node dist/scripts/create-admin.js` |
-| `npm run seed:catalog` | Optional one-time import of the original services catalogue and health-check question into **empty** collections (does nothing if data exists). Production: `node dist/scripts/seed-catalog.js` |
+| `npm run seed:catalog` | Not needed normally: the server imports the original 6 services (with all sub-services) and the health-check question automatically at start-up, once per database and only into **empty** collections (marker in `catalog_meta`; existing content is never changed). This command runs the same logic manually. Production: `node dist/scripts/seed-catalog.js` |
 
 ## Environment variables
 
