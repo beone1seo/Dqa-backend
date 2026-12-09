@@ -19,6 +19,13 @@ import {
   updateQuestionSchema,
   updateSettingsSchema,
 } from '../health-check/health-check.validation.js';
+import {
+  createCampaignSchema,
+  listCampaignsQuerySchema,
+  sendCampaignSchema,
+  updateCampaignSchema,
+} from '../notifications/campaign.validation.js';
+import { saveSeoPageSchema, seoKeyParamsSchema } from '../seo/seo.validation.js';
 import { parseImageUpload, uploadServiceImage } from './admin-uploads.js';
 import * as controller from './admin.controller.js';
 import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation.js';
@@ -50,6 +57,18 @@ import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation
  *
  *   GET    /users                         ?search=&status=&role=&volume=&push=&from=&to=&sort=&page=&limit=
  *   GET    /users/details?email=
+ *
+ *   GET    /notifications/config            text limits, push channels configured
+ *   GET    /notifications/campaigns         ?search=&status=&page=&limit=
+ *   POST   /notifications/campaigns         save a draft (never sends); requestKey makes retries safe
+ *   GET    /notifications/campaigns/:id
+ *   PATCH  /notifications/campaigns/:id     drafts only
+ *   DELETE /notifications/campaigns/:id     drafts only (sent campaigns stay in the history)
+ *   POST   /notifications/campaigns/:id/send  { confirm: true, platform, audience } -> queued
+ *
+ *   GET    /seo/pages                       saved SEO settings of the website pages
+ *   PUT    /seo/pages/:key                  save one page
+ *   DELETE /seo/pages/:key                  back to the page's default metadata
  */
 export const adminRouter = Router();
 adminRouter.use(requireClient, rl.admin.ip, requireAuth, requireAdmin);
@@ -82,3 +101,239 @@ adminRouter.delete('/health-check/questions/:id', byId, validateQuery(deleteQues
 
 adminRouter.get('/users', validateQuery(listUsersQuerySchema), asyncHandler(controller.listUsers));
 adminRouter.get('/users/details', validateQuery(userDetailsQuerySchema), asyncHandler(controller.userDetails));
+
+/**
+ * @openapi
+ * components:
+ *   responses:
+ *     AdminCampaign:
+ *       description: The campaign.
+ *       content:
+ *         application/json:
+ *           schema:
+ *             allOf:
+ *               - $ref: '#/components/schemas/SuccessResponse'
+ *               - type: object
+ *                 properties:
+ *                   data:
+ *                     type: object
+ *                     properties:
+ *                       campaign:
+ *                         $ref: '#/components/schemas/Campaign'
+ *     AdminNotFound:
+ *       description: Not found (CAMPAIGN_NOT_FOUND).
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/ErrorResponse'
+ *     AdminConflict:
+ *       description: The campaign is no longer a draft, or the confirmation does not match the saved campaign.
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/ErrorResponse'
+ *   parameters:
+ *     CampaignId:
+ *       name: id
+ *       in: path
+ *       required: true
+ *       schema:
+ *         type: string
+ *         pattern: '^[a-f0-9]{24}$'
+ * /api/admin/notifications/config:
+ *   get:
+ *     tags: [Admin - Notification campaigns]
+ *     summary: Text limits and which push channels are configured
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *     responses:
+ *       200:
+ *         description: Limits (title, body, link) and channels ({ web, mobile }).
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ * /api/admin/notifications/campaigns:
+ *   get:
+ *     tags: [Admin - Notification campaigns]
+ *     summary: Campaign history (newest first), with search and pagination
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+ *       - { name: status, in: query, schema: { type: string, enum: [draft, queued, sending, sent, failed] } }
+ *       - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+ *       - { name: limit, in: query, schema: { type: integer, minimum: 5, maximum: 50, default: 10 } }
+ *     responses:
+ *       200:
+ *         description: '{ items: Campaign[], page, limit, total, totalPages }'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *   post:
+ *     tags: [Admin - Notification campaigns]
+ *     summary: Save a new draft (never sends)
+ *     description: A retried request with the same `requestKey` returns the first draft instead of creating another.
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             allOf:
+ *               - $ref: '#/components/schemas/CampaignInput'
+ *               - type: object
+ *                 properties:
+ *                   requestKey:
+ *                     type: string
+ *                     pattern: '^[A-Za-z0-9_-]{16,64}$'
+ *     responses:
+ *       201:
+ *         $ref: '#/components/responses/AdminCampaign'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       422:
+ *         $ref: '#/components/responses/ValidationFailed'
+ * /api/admin/notifications/campaigns/{id}:
+ *   get:
+ *     tags: [Admin - Notification campaigns]
+ *     summary: Campaign details and delivery summary
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - $ref: '#/components/parameters/CampaignId'
+ *     responses:
+ *       200:
+ *         $ref: '#/components/responses/AdminCampaign'
+ *       404:
+ *         $ref: '#/components/responses/AdminNotFound'
+ *   patch:
+ *     tags: [Admin - Notification campaigns]
+ *     summary: Edit a draft (drafts only)
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - $ref: '#/components/parameters/CampaignId'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/CampaignInput'
+ *     responses:
+ *       200:
+ *         $ref: '#/components/responses/AdminCampaign'
+ *       404:
+ *         $ref: '#/components/responses/AdminNotFound'
+ *       409:
+ *         $ref: '#/components/responses/AdminConflict'
+ *       422:
+ *         $ref: '#/components/responses/ValidationFailed'
+ *   delete:
+ *     tags: [Admin - Notification campaigns]
+ *     summary: Delete a draft (sent campaigns stay in the history)
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - $ref: '#/components/parameters/CampaignId'
+ *     responses:
+ *       200:
+ *         description: '{ deleted: true }'
+ *       404:
+ *         $ref: '#/components/responses/AdminNotFound'
+ *       409:
+ *         $ref: '#/components/responses/AdminConflict'
+ * /api/admin/notifications/campaigns/{id}/send:
+ *   post:
+ *     tags: [Admin - Notification campaigns]
+ *     summary: Confirm and queue a draft (or resume a failed campaign) for background sending
+ *     description: >-
+ *       `platform` and `audience` must match the saved campaign. Sending twice never sends twice
+ *       (`alreadySent: true`); recipients already processed are skipped.
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - $ref: '#/components/parameters/CampaignId'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [confirm, platform, audience]
+ *             properties:
+ *               confirm: { type: boolean, enum: [true] }
+ *               platform: { type: string, enum: [mobile, web, both] }
+ *               audience: { type: string, enum: [all, user] }
+ *     responses:
+ *       200:
+ *         description: '{ campaign: Campaign, alreadySent: boolean }'
+ *       404:
+ *         $ref: '#/components/responses/AdminNotFound'
+ *       409:
+ *         $ref: '#/components/responses/AdminConflict'
+ * /api/admin/seo/pages:
+ *   get:
+ *     tags: [Admin - SEO]
+ *     summary: Saved SEO settings of every website page, with the last editor and limits
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *     responses:
+ *       200:
+ *         description: '{ pages: (PublicSeoPage & { label, updatedAt, updatedBy })[], limits }'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ * /api/admin/seo/pages/{key}:
+ *   put:
+ *     tags: [Admin - SEO]
+ *     summary: Save the SEO settings of one page (creates them the first time)
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - { name: key, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$', example: home } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/SeoPageInput'
+ *     responses:
+ *       200:
+ *         description: '{ page: PublicSeoPage }'
+ *       409:
+ *         description: The path is already used by another page (SEO_PATH_IN_USE).
+ *       422:
+ *         $ref: '#/components/responses/ValidationFailed'
+ *   delete:
+ *     tags: [Admin - SEO]
+ *     summary: Remove the saved settings (the page goes back to its defaults)
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - { name: key, in: path, required: true, schema: { type: string } }
+ *     responses:
+ *       200:
+ *         description: '{ reset: boolean }'
+ */
+// Notification campaigns: saving never sends; POST /:id/send (confirmed) queues the background sender.
+adminRouter.get('/notifications/config', controller.campaignConfig);
+adminRouter.get('/notifications/campaigns', validateQuery(listCampaignsQuerySchema), asyncHandler(controller.listCampaigns));
+adminRouter.post('/notifications/campaigns', validateBody(createCampaignSchema), asyncHandler(controller.createCampaign));
+adminRouter.get('/notifications/campaigns/:id', byId, asyncHandler(controller.getCampaign));
+adminRouter.patch('/notifications/campaigns/:id', byId, validateBody(updateCampaignSchema), asyncHandler(controller.updateCampaign));
+adminRouter.delete('/notifications/campaigns/:id', byId, asyncHandler(controller.deleteCampaign));
+adminRouter.post('/notifications/campaigns/:id/send', byId, validateBody(sendCampaignSchema), asyncHandler(controller.sendCampaign));
+
+// Website SEO settings per page (the public website reads them from GET /api/seo/pages).
+adminRouter.get('/seo/pages', asyncHandler(controller.listSeoPages));
+adminRouter.put('/seo/pages/:key', validateParams(seoKeyParamsSchema), validateBody(saveSeoPageSchema), asyncHandler(controller.saveSeoPage));
+adminRouter.delete('/seo/pages/:key', validateParams(seoKeyParamsSchema), asyncHandler(controller.resetSeoPage));

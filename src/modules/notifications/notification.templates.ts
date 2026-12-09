@@ -1,6 +1,9 @@
 import type { NotificationDestination } from './notification-destinations.js';
 import type { NotificationCategory, NotificationType } from './notification.model.js';
 
+/** Account events with built-in text (admin campaigns carry their own title and body). */
+export type AccountNotificationType = Exclude<NotificationType, 'campaign'>;
+
 export interface NotificationContent {
   category: NotificationCategory;
   title: string;
@@ -25,7 +28,7 @@ const formatTime = (date: Date) =>
  * User-facing text of each notification type (Arabic). Only safe information: no password, OTP,
  * reset token, IP address or device identifier is ever included.
  */
-export function notificationContent(type: NotificationType, ctx: TemplateContext): NotificationContent {
+export function notificationContent(type: AccountNotificationType, ctx: TemplateContext): NotificationContent {
   switch (type) {
     case 'account_created':
       return {

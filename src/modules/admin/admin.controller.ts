@@ -1,5 +1,10 @@
 import type { Request, Response } from 'express';
+import { getAuth } from '../../middlewares/auth.middleware.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
+import * as campaigns from '../notifications/campaign.service.js';
+import type { CreateCampaignInput, ListCampaignsQuery, SendCampaignInput, UpdateCampaignInput } from '../notifications/campaign.validation.js';
+import * as seo from '../seo/seo.service.js';
+import type { SaveSeoPageInput } from '../seo/seo.validation.js';
 import { SERVICE_ICONS } from '../catalog/service-icons.js';
 import * as services from '../catalog/services.service.js';
 import type { CreateServiceInput, ReorderServicesInput, UpdateServiceInput } from '../catalog/services.validation.js';
@@ -89,4 +94,52 @@ export async function listUsers(_req: Request, res: Response) {
 export async function userDetails(_req: Request, res: Response) {
   const { email } = res.locals.query as { email: string };
   ApiResponse.success(res, { user: await users.getUserDetails(email) });
+}
+
+// ---------------------------------------------------------------- notification campaigns
+const adminIdOf = (res: Response) => getAuth(res).userId;
+
+export function campaignConfig(_req: Request, res: Response) {
+  ApiResponse.success(res, campaigns.getCampaignConfig());
+}
+
+export async function listCampaigns(_req: Request, res: Response) {
+  ApiResponse.success(res, await campaigns.listCampaigns(res.locals.query as ListCampaignsQuery));
+}
+
+export async function getCampaign(_req: Request, res: Response) {
+  ApiResponse.success(res, { campaign: await campaigns.getCampaign(idParam(res)) });
+}
+
+export async function createCampaign(req: Request, res: Response) {
+  const campaign = await campaigns.createCampaign(req.body as CreateCampaignInput, adminIdOf(res));
+  ApiResponse.created(res, { campaign }, 'تم حفظ المسودة');
+}
+
+export async function updateCampaign(req: Request, res: Response) {
+  ApiResponse.success(res, { campaign: await campaigns.updateCampaign(idParam(res), req.body as UpdateCampaignInput) }, 'تم حفظ المسودة');
+}
+
+export async function deleteCampaign(_req: Request, res: Response) {
+  ApiResponse.success(res, await campaigns.deleteCampaign(idParam(res)), 'تم حذف المسودة');
+}
+
+export async function sendCampaign(req: Request, res: Response) {
+  const result = await campaigns.sendCampaign(idParam(res), req.body as SendCampaignInput, adminIdOf(res));
+  ApiResponse.success(res, result, result.alreadySent ? 'تم إرسال هذا الإشعار بالفعل' : 'جارٍ إرسال الإشعار');
+}
+
+// ---------------------------------------------------------------- SEO
+const seoKeyParam = (res: Response) => (res.locals.params as { key: string }).key;
+
+export async function listSeoPages(_req: Request, res: Response) {
+  ApiResponse.success(res, await seo.listAdminSeoPages());
+}
+
+export async function saveSeoPage(req: Request, res: Response) {
+  ApiResponse.success(res, { page: await seo.saveSeoPage(seoKeyParam(res), req.body as SaveSeoPageInput, adminIdOf(res)) }, 'تم حفظ إعدادات SEO');
+}
+
+export async function resetSeoPage(_req: Request, res: Response) {
+  ApiResponse.success(res, await seo.resetSeoPage(seoKeyParam(res)), 'تمت استعادة الإعدادات الافتراضية');
 }

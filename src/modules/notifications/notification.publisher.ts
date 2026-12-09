@@ -1,16 +1,16 @@
 import { Types } from 'mongoose';
 import { createLogger, serializeError } from '../../utils/logger.js';
 import { UserModel } from '../users/user.model.js';
-import { NotificationModel, toPublicNotification, type NotificationType } from './notification.model.js';
-import { publish } from './notification.realtime.js';
+import { NotificationModel, toPublicNotification, visibleOn, type InboxPlatform } from './notification.model.js';
+import { publish, type UnreadCounts } from './notification.realtime.js';
 import { sendPush, type PushMessage } from './notification.sender.js';
-import { notificationContent } from './notification.templates.js';
+import { notificationContent, type AccountNotificationType } from './notification.templates.js';
 
 const log = createLogger('notifications');
 
 export interface NotificationEvent {
   userId: Types.ObjectId | string;
-  type: NotificationType;
+  type: AccountNotificationType;
   /**
    * Identifies the event, unique per user (e.g. "login:<sessionId>"). Processing the same event
    * twice (retry, replay) never creates a second notification or a second push.
@@ -22,10 +22,17 @@ export interface NotificationEvent {
 
 export type PublishResult = { status: 'created'; id: string; push: 'sent' | 'skipped' | 'failed' } | { status: 'duplicate' };
 
-const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
+export const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
-export async function unreadCount(userId: Types.ObjectId | string): Promise<number> {
-  return NotificationModel.countDocuments({ user: userId, readAt: null });
+/** Unread notifications in one platform's inbox. */
+export async function unreadCount(userId: Types.ObjectId | string, platform: InboxPlatform): Promise<number> {
+  return NotificationModel.countDocuments({ user: userId, readAt: null, ...visibleOn(platform) });
+}
+
+/** Unread counts of the website and the app inbox (sent to every open stream of the user). */
+export async function unreadCounts(userId: Types.ObjectId | string): Promise<UnreadCounts> {
+  const [web, mobile] = await Promise.all([unreadCount(userId, 'web'), unreadCount(userId, 'mobile')]);
+  return { web, mobile };
 }
 
 /** True unless the user turned push off (accounts without a stored preference count as enabled). */
@@ -69,7 +76,13 @@ export async function createAndDeliver(event: NotificationEvent): Promise<Publis
   }
 
   const created = await NotificationModel.findById(id).lean();
-  if (created) publish(user.toString(), { kind: 'created', unreadCount: await unreadCount(user), notification: toPublicNotification(created) });
+  if (created) {
+    publish(user.toString(), {
+      kind: 'created',
+      unreadCounts: await unreadCounts(user),
+      notification: (platform) => toPublicNotification(created, platform),
+    });
+  }
 
   if (!(await pushAllowed(user))) {
     await NotificationModel.updateOne({ _id: id }, { $set: { delivery: { status: 'skipped', reason: 'preference', at: new Date() } } });

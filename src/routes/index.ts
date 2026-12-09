@@ -3,6 +3,7 @@ import { adminRouter } from '../modules/admin/admin.routes.js';
 import { authRouter } from '../modules/auth/auth.routes.js';
 import { catalogRouter } from '../modules/catalog/catalog.routes.js';
 import { notificationsRouter } from '../modules/notifications/notifications.routes.js';
+import { seoRouter } from '../modules/seo/seo.routes.js';
 
 /**
  * Central API router, mounted at /api.
@@ -15,6 +16,8 @@ export const apiRouter = Router();
 
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/notifications', notificationsRouter);
+// Public SEO settings of the website pages (GET /api/seo/pages).
+apiRouter.use('/seo', seoRouter);
 // Admin Dashboard (role admin only).
 apiRouter.use('/admin', adminRouter);
 // Public services catalogue and quick health check (GET /api/services, GET /api/health-check).

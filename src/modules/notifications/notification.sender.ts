@@ -7,11 +7,15 @@ import { PushSubscriptionModel, type PushChannel } from './push-subscription.mod
 const log = createLogger('push');
 
 /**
- * Push delivery of inbox notifications (called by notification.publisher.ts).
+ * Push delivery of inbox notifications (account events: notification.publisher.ts; admin
+ * campaigns: campaign.worker.ts).
  *
  *  - Web: Web Push protocol with VAPID (web-push), payload encrypted per subscription.
  *  - Mobile: Expo push service (https://exp.host), which relays to FCM / APNs.
  * Dead destinations reported by the push services are deleted. Payloads and tokens are never logged.
+ *
+ * Results are "accepted" (the push service took the message) or "failed": neither service tells
+ * the server whether the notification was actually displayed on the device.
  */
 export interface PushMessage {
   title: string;
@@ -19,62 +23,90 @@ export interface PushMessage {
   /**
    * Tap target: the inbox notification and its destination identifier. Each client maps the
    * identifier to its own route (the website service worker opens /notifications?open=<id>, the
-   * app its Expo Router screen); no URL is ever sent.
+   * app its Expo Router screen); the inbox entry then opens the notification's destination.
    */
   data?: { notificationId: string; destination: string | null };
 }
 
 export type PushAudience = { user: Types.ObjectId } | { guests: true } | { everyone: true };
 
+/** A registered destination as loaded from the database (lean). */
+export interface PushTarget {
+  _id: Types.ObjectId;
+  channel: string;
+  key: string;
+  webKeys?: { p256dh: string; auth: string } | null;
+  user?: Types.ObjectId | null;
+}
+
+/** accepted: taken by the push service; failed: rejected / error; unavailable: channel not configured. */
+export type PushOutcome = 'accepted' | 'failed' | 'unavailable';
+export type ChannelTally = { accepted: number; failed: number; unavailable: number };
+
 if (env.webPush) webpush.setVapidDetails(env.webPush.subject, env.webPush.publicKey, env.webPush.privateKey);
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 const EXPO_BATCH = 100;
+const WEB_CONCURRENCY = 25;
 
-/** Destinations of the audience, excluding browser subscriptions past their own expiration time. */
+/** Destinations still valid now (browser subscriptions past their own expiration are skipped). */
+export const liveSubscription = () => ({ $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] });
+
 function audienceFilter(audience: PushAudience, channel: PushChannel) {
-  const live = { $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] };
-  if ('user' in audience) return { channel, user: audience.user, ...live };
-  if ('guests' in audience) return { channel, user: null, ...live };
-  return { channel, ...live };
+  if ('user' in audience) return { channel, user: audience.user, ...liveSubscription() };
+  if ('guests' in audience) return { channel, user: null, ...liveSubscription() };
+  return { channel, ...liveSubscription() };
 }
 
-async function sendWeb(audience: PushAudience, message: PushMessage): Promise<number> {
-  if (!env.webPush) return 0;
-  const subscriptions = await PushSubscriptionModel.find(audienceFilter(audience, 'web')).lean();
-  const payload = JSON.stringify({ title: message.title, body: message.body, ...message.data });
-  let delivered = 0;
-  await Promise.all(
-    subscriptions.map(async (sub) => {
-      try {
-        await webpush.sendNotification({ endpoint: sub.key, keys: sub.webKeys! }, payload, { TTL: 24 * 60 * 60, urgency: 'normal' });
-        delivered += 1;
-      } catch (error) {
-        // 404 / 410: the browser subscription no longer exists.
-        if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
-          await PushSubscriptionModel.deleteOne({ _id: sub._id });
-        } else {
-          log.error('Web push delivery failed', error instanceof WebPushError ? { status: error.statusCode } : { message: (error as Error).message });
+async function deliverWeb(items: { target: PushTarget; message: PushMessage }[]): Promise<PushOutcome[]> {
+  if (!env.webPush) return items.map(() => 'unavailable');
+  const outcomes: PushOutcome[] = new Array(items.length);
+  for (let start = 0; start < items.length; start += WEB_CONCURRENCY) {
+    await Promise.all(
+      items.slice(start, start + WEB_CONCURRENCY).map(async ({ target, message }, offset) => {
+        const index = start + offset;
+        if (!target.webKeys) {
+          outcomes[index] = 'failed';
+          return;
         }
-      }
-    }),
-  );
-  return delivered;
+        const payload = JSON.stringify({ title: message.title, body: message.body, ...message.data });
+        try {
+          await webpush.sendNotification({ endpoint: target.key, keys: target.webKeys }, payload, { TTL: 24 * 60 * 60, urgency: 'normal' });
+          outcomes[index] = 'accepted';
+        } catch (error) {
+          outcomes[index] = 'failed';
+          // 404 / 410: the browser subscription no longer exists.
+          if (error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410)) {
+            await PushSubscriptionModel.deleteOne({ _id: target._id });
+          } else {
+            log.error('Web push delivery failed', error instanceof WebPushError ? { status: error.statusCode } : { message: (error as Error).message });
+          }
+        }
+      }),
+    );
+  }
+  return outcomes;
 }
 
 type ExpoTicket = { status: 'ok' | 'error'; details?: { error?: string } };
 
-async function sendExpo(audience: PushAudience, message: PushMessage): Promise<number> {
-  const subscriptions = await PushSubscriptionModel.find(audienceFilter(audience, 'expo')).lean();
-  let delivered = 0;
-  for (let i = 0; i < subscriptions.length; i += EXPO_BATCH) {
-    const batch = subscriptions.slice(i, i + EXPO_BATCH);
+async function deliverExpo(items: { target: PushTarget; message: PushMessage }[]): Promise<PushOutcome[]> {
+  const outcomes: PushOutcome[] = new Array(items.length).fill('failed');
+  for (let start = 0; start < items.length; start += EXPO_BATCH) {
+    const batch = items.slice(start, start + EXPO_BATCH);
     try {
       const response = await fetch(EXPO_PUSH_URL, {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify(
-          batch.map((sub) => ({ to: sub.key, title: message.title, body: message.body, sound: 'default', channelId: 'default', data: message.data ?? {} })),
+          batch.map(({ target, message }) => ({
+            to: target.key,
+            title: message.title,
+            body: message.body,
+            sound: 'default',
+            channelId: 'default',
+            data: message.data ?? {},
+          })),
         ),
         signal: AbortSignal.timeout(15_000),
       });
@@ -83,18 +115,52 @@ async function sendExpo(audience: PushAudience, message: PushMessage): Promise<n
         continue;
       }
       const { data } = (await response.json()) as { data: ExpoTicket[] };
-      const dead = batch.filter((_, index) => data[index]?.details?.error === 'DeviceNotRegistered').map((sub) => sub._id);
+      const dead: Types.ObjectId[] = [];
+      batch.forEach(({ target }, offset) => {
+        const ticket = data[offset];
+        if (ticket?.status === 'ok') outcomes[start + offset] = 'accepted';
+        if (ticket?.details?.error === 'DeviceNotRegistered') dead.push(target._id);
+      });
       if (dead.length) await PushSubscriptionModel.deleteMany({ _id: { $in: dead } });
-      delivered += data.filter((ticket) => ticket.status === 'ok').length;
     } catch (error) {
       log.error('Expo push delivery failed', { message: (error as Error).message });
     }
   }
-  return delivered;
+  return outcomes;
+}
+
+/**
+ * Sends each message to its destination (browser subscription or Expo token) and returns one
+ * outcome per item, in order.
+ */
+export async function deliverMessages(items: { target: PushTarget; message: PushMessage }[]): Promise<PushOutcome[]> {
+  const web: number[] = [];
+  const expo: number[] = [];
+  items.forEach((item, index) => (item.target.channel === 'web' ? web : expo).push(index));
+  const [webOutcomes, expoOutcomes] = await Promise.all([
+    deliverWeb(web.map((index) => items[index]!)),
+    deliverExpo(expo.map((index) => items[index]!)),
+  ]);
+  const outcomes: PushOutcome[] = new Array(items.length);
+  web.forEach((index, i) => (outcomes[index] = webOutcomes[i]!));
+  expo.forEach((index, i) => (outcomes[index] = expoOutcomes[i]!));
+  return outcomes;
 }
 
 /** Sends a notification to every destination of the audience. Returns the number accepted by the push services. */
 export async function sendPush(audience: PushAudience, message: PushMessage): Promise<{ web: number; expo: number }> {
-  const [web, expo] = await Promise.all([sendWeb(audience, message), sendExpo(audience, message)]);
+  const [webTargets, expoTargets] = await Promise.all([
+    PushSubscriptionModel.find(audienceFilter(audience, 'web')).lean(),
+    PushSubscriptionModel.find(audienceFilter(audience, 'expo')).lean(),
+  ]);
+  const targets = [...webTargets, ...expoTargets] as unknown as PushTarget[];
+  const outcomes = await deliverMessages(targets.map((target) => ({ target, message })));
+  let web = 0;
+  let expo = 0;
+  outcomes.forEach((outcome, index) => {
+    if (outcome !== 'accepted') return;
+    if (targets[index]!.channel === 'web') web += 1;
+    else expo += 1;
+  });
   return { web, expo };
 }

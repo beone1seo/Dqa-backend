@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, ensureIndexes } from './config/database.js';
 import { env } from './config/env.js';
 import { ensureInitialCatalogOnStartup } from './modules/catalog/catalog-seed.js';
+import { kickCampaignWorker } from './modules/notifications/campaign.worker.js';
 import { reportEmailConfiguration } from './services/email/email.service.js';
 import { createLogger, serializeError } from './utils/logger.js';
 
@@ -58,6 +59,8 @@ async function bootstrap(): Promise<void> {
   server = app.listen(env.port, () => {
     log.info('Listening', { port: env.port, environment: env.nodeEnv, trustProxy: env.trustProxy });
   });
+  // 5. Resume notification campaigns that were queued or interrupted (server restart).
+  kickCampaignWorker();
   // Behind a reverse proxy, keep idle connections open longer than the proxy does, so the proxy
   // never reuses a connection the app has just closed (which shows up as random 502 errors).
   server.keepAliveTimeout = 65_000;
