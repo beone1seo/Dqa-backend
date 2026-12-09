@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { HealthCheckQuestionModel, HealthCheckSettingsModel, type OptionLean } from '../health-check/health-check.model.js';
+import { DEFAULT_SERVICE_ICON } from './service-icons.js';
 import { ServiceModel, type ServiceLean } from './service.model.js';
 import type { CreateServiceInput, ReorderServicesInput, UpdateServiceInput } from './services.validation.js';
 
@@ -258,9 +259,27 @@ async function resolveParent(parentId: string | null | undefined): Promise<{ par
 export async function createService(input: CreateServiceInput): Promise<AdminService> {
   const { parent, ancestors } = await resolveParent(input.parentId);
   const order = input.order ?? (await nextOrder(parent));
-  const { parentId: _ignored, slug, ...fields } = input;
   try {
-    const created = await ServiceModel.create({ ...fields, slug: slug || generatedSlug(), parent, ancestors, order });
+    // Absent optional fields get the schema defaults explicitly (Mongoose 9 create() typing does not
+    // accept `undefined` for them under exactOptionalPropertyTypes).
+    const created = await ServiceModel.create({
+      slug: input.slug || generatedSlug(),
+      title: input.title,
+      listTitle: input.listTitle ?? '',
+      category: input.category ?? '',
+      description: input.description ?? '',
+      icon: input.icon ?? DEFAULT_SERVICE_ICON,
+      imageUrl: input.imageUrl ?? '',
+      subServicesHeading: input.subServicesHeading ?? '',
+      intro: input.intro ?? '',
+      bookingAction: input.bookingAction ?? '',
+      keywords: input.keywords ?? '',
+      isActive: input.isActive ?? true,
+      showOnHome: input.showOnHome ?? true,
+      parent,
+      ancestors,
+      order,
+    });
     return toAdminService(created.toObject() as unknown as ServiceLean);
   } catch (error) {
     if (duplicateSlug(error)) throw slugTaken();

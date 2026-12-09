@@ -66,6 +66,14 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
+/** One of the three names, validated with the same rules as registration. */
+async function nameValue(envName: string, prompt: string): Promise<string> {
+  const name = normalizeName(await value(envName, prompt));
+  const problem = nameError(name);
+  if (problem) fail(`${envName}: ${problem}`);
+  return name;
+}
+
 async function setRole(emailArg: string | undefined, role: 'admin' | 'user') {
   const email = normalizeEmail(emailArg ?? '');
   if (emailError(email)) fail('Give a valid email address after --promote / --demote.');
@@ -93,17 +101,9 @@ async function createAdmin() {
     fail('An account with this email already exists. Use --promote <email> to make it an admin.');
   }
 
-  const names: string[] = [];
-  for (const [envName, prompt] of [
-    ['ADMIN_FIRST_NAME', 'First name: '],
-    ['ADMIN_SECOND_NAME', 'Second name: '],
-    ['ADMIN_THIRD_NAME', 'Third name: '],
-  ] as const) {
-    const name = normalizeName(await value(envName, prompt));
-    const problem = nameError(name);
-    if (problem) fail(`${envName}: ${problem}`);
-    names.push(name);
-  }
+  const firstName = await nameValue('ADMIN_FIRST_NAME', 'First name: ');
+  const secondName = await nameValue('ADMIN_SECOND_NAME', 'Second name: ');
+  const thirdName = await nameValue('ADMIN_THIRD_NAME', 'Third name: ');
 
   const phone = normalizeEgyptianPhone(toAsciiDigits(await value('ADMIN_PHONE', 'Egyptian mobile number (01XXXXXXXXX): ')));
   if (!phone) fail('ADMIN_PHONE: enter a valid Egyptian mobile number.');
@@ -119,9 +119,9 @@ async function createAdmin() {
 
   const now = new Date();
   await UserModel.create({
-    firstName: names[0],
-    secondName: names[1],
-    thirdName: names[2],
+    firstName,
+    secondName,
+    thirdName,
     email,
     phone,
     passwordHash: await bcrypt.hash(password, BCRYPT_ROUNDS),
