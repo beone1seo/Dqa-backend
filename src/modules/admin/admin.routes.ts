@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAdmin } from '../../middlewares/admin.middleware.js';
 import { adminReviewsRouter } from '../reviews/reviews.routes.js';
+import { adminPagesRouter } from '../content/content.routes.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
 import { requireClient, requireJson } from '../../middlewares/request-guard.middleware.js';
@@ -422,6 +423,9 @@ adminRouter.delete('/notifications/campaigns/:id', byId, asyncHandler(controller
 adminRouter.post('/notifications/campaigns/:id/send', byId, validateBody(sendCampaignSchema), asyncHandler(controller.sendCampaign));
 
 // Website SEO settings per page (the public website reads them from GET /api/seo/pages).
+// Managed content pages (من نحن, سياسة الخصوصية, الشروط والأحكام): drafts and publication.
+adminRouter.use('/pages', adminPagesRouter);
+
 adminRouter.get('/seo/pages', asyncHandler(controller.listSeoPages));
 adminRouter.put('/seo/pages/:key', validateParams(seoKeyParamsSchema), validateBody(saveSeoPageSchema), asyncHandler(controller.saveSeoPage));
 adminRouter.delete('/seo/pages/:key', validateParams(seoKeyParamsSchema), asyncHandler(controller.resetSeoPage));

@@ -3,7 +3,11 @@ import { isAllowedOrigin } from '../config/cors.js';
 import { ApiError } from '../utils/ApiError.js';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_DEPTH = 5;
+/**
+ * Deepest nesting accepted. 8 fits the Dashboard page editor (draft > sections > section > blocks >
+ * block > list items) and still refuses pathological payloads.
+ */
+const MAX_DEPTH = 8;
 
 /** True if the value contains MongoDB operator keys ($gt, $where, ...), dotted paths or prototype keys. */
 function hasDangerousKeys(value: unknown, depth = 0): boolean {

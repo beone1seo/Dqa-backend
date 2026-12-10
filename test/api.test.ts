@@ -162,7 +162,7 @@ describe('validation errors', () => {
 });
 
 describe('registration legal consent', async () => {
-  const { LEGAL_DOCUMENT_VERSIONS, hasCurrentLegalConsent } = await import('../src/modules/legal/legal-documents.js');
+  const { LEGAL_DOCUMENT_VERSIONS, isCurrentLegalVersions } = await import('../src/modules/legal/legal-documents.js');
   const { LEGAL_CONSENT_MESSAGES } = await import('../src/modules/auth/auth.validation.js');
   const { UserModel } = await import('../src/modules/users/user.model.js');
 
@@ -195,8 +195,8 @@ describe('registration legal consent', async () => {
     assertErrorEnvelope(await register({ ...current, termsVersion: { $ne: null } }), 400, 'BAD_REQUEST');
   });
   it('a non-string version is rejected', () => rejected({ ...current, termsVersion: 1 }, LEGAL_CONSENT_MESSAGES.required));
-  it('an outdated terms version is rejected', () => rejected({ ...current, termsVersion: '0.9' }, LEGAL_CONSENT_MESSAGES.outdated));
-  it('an unknown privacy version is rejected', () => rejected({ ...current, privacyVersion: '99.0' }, LEGAL_CONSENT_MESSAGES.outdated));
+  // The versions in force are the published legal pages (database): outdated / unknown versions
+  // are covered by test/content.integration.test.ts, which runs against a database.
 
   it('consent to the current versions passes validation (the request reaches the service)', async () => {
     const result = await register(current);
@@ -220,9 +220,10 @@ describe('registration legal consent', async () => {
   });
 
   it('only consent to the versions in force counts as current', () => {
-    assert.equal(hasCurrentLegalConsent({ termsVersion: LEGAL_DOCUMENT_VERSIONS.terms, privacyVersion: LEGAL_DOCUMENT_VERSIONS.privacy }), true);
-    assert.equal(hasCurrentLegalConsent({ termsVersion: '0.9', privacyVersion: LEGAL_DOCUMENT_VERSIONS.privacy }), false);
-    assert.equal(hasCurrentLegalConsent(undefined), false);
+    const inForce = { terms: '1.1', privacy: '1.0' };
+    assert.equal(isCurrentLegalVersions({ termsVersion: '1.1', privacyVersion: '1.0' }, inForce), true);
+    assert.equal(isCurrentLegalVersions({ termsVersion: '1.0', privacyVersion: '1.0' }, inForce), false);
+    assert.equal(isCurrentLegalVersions({ termsVersion: '1.1', privacyVersion: '0.9' }, inForce), false);
   });
 });
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isCurrentLegalVersions, type LegalConsentVersions } from '../legal/legal-documents.js';
+import type { LegalConsentVersions } from '../legal/legal-documents.js';
 import {
   ANNUAL_TRANSACTION_VOLUMES,
   emailError,
@@ -86,9 +86,10 @@ const consentShape = z.strictObject({
 /**
  * Explicit acceptance of the Terms of Use and Privacy Policy, e.g.
  * `{ accepted: true, termsVersion: '1.0', privacyVersion: '1.0' }`.
- * Missing, malformed or `accepted !== true` -> "required"; versions other than the ones in force
- * -> "outdated". Errors are reported on the single field `legalConsent`. Only the versions are
- * kept: the acceptance time is set by the server, never taken from the client.
+ * Missing, malformed or `accepted !== true` -> "required". Whether the versions are the ones in
+ * force (published from the Dashboard) is checked by the register service, which reads them from
+ * the database: anything else -> "outdated". Errors are reported on the single field
+ * `legalConsent`. Only the versions are kept: the acceptance time is set by the server.
  */
 const legalConsentField = z.unknown().transform((value, ctx): LegalConsentVersions => {
   const parsed = consentShape.safeParse(value);
@@ -96,12 +97,7 @@ const legalConsentField = z.unknown().transform((value, ctx): LegalConsentVersio
     ctx.addIssue({ code: 'custom', message: LEGAL_CONSENT_MESSAGES.required });
     return z.NEVER;
   }
-  const versions = { termsVersion: parsed.data.termsVersion, privacyVersion: parsed.data.privacyVersion };
-  if (!isCurrentLegalVersions(versions)) {
-    ctx.addIssue({ code: 'custom', message: LEGAL_CONSENT_MESSAGES.outdated });
-    return z.NEVER;
-  }
-  return versions;
+  return { termsVersion: parsed.data.termsVersion, privacyVersion: parsed.data.privacyVersion };
 });
 
 export const registerSchema = z

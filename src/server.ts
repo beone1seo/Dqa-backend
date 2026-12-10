@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, ensureIndexes } from './config/database.js';
 import { env } from './config/env.js';
 import { ensureInitialCatalogOnStartup } from './modules/catalog/catalog-seed.js';
+import { ensureContentPagesOnStartup } from './modules/content/content-seed.js';
 import { checkDocumentStorage } from './modules/documents/document-storage.js';
 import { CustomerDocumentModel } from './modules/documents/document.model.js';
 import { kickCampaignWorker } from './modules/notifications/campaign.worker.js';
@@ -52,6 +53,7 @@ async function bootstrap(): Promise<void> {
   // 2b. A fresh database gets the original services catalogue and quick health check, once.
   //     Existing content is never touched; a failure is logged and does not stop the API.
   await ensureInitialCatalogOnStartup();
+  await ensureContentPagesOnStartup();
 
   // 3. Report whether OTP emails can be delivered (does not block startup).
   void reportEmailConfiguration();

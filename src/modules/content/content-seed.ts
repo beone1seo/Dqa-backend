@@ -1,0 +1,49 @@
+import { createLogger, serializeError } from '../../utils/logger.js';
+import { ContentPageModel } from './content-page.model.js';
+import { CONTENT_PAGE_KEYS, INITIAL_LEGAL_VERSION } from './content.constants.js';
+import { pageContentSchema } from './content.validation.js';
+import { INITIAL_CONTENT } from './initial-content.js';
+
+const log = createLogger('content-seed');
+
+/**
+ * Creates each managed page that does not exist yet, with its initial content already published
+ * (the site never shows an empty page). A page that exists is never touched: what admins edit or
+ * delete in the Dashboard stays that way across restarts. Safe to run concurrently (upsert with
+ * $setOnInsert on the unique key).
+ */
+export async function ensureContentPages(): Promise<string[]> {
+  const created: string[] = [];
+  for (const key of CONTENT_PAGE_KEYS) {
+    const content = pageContentSchema.parse(INITIAL_CONTENT[key]);
+    const now = new Date();
+    const result = await ContentPageModel.updateOne(
+      { key },
+      {
+        $setOnInsert: {
+          key,
+          draft: content,
+          draftRevision: 1,
+          published: content,
+          publishedRevision: 1,
+          publishedAt: now,
+          hasUnpublishedChanges: false,
+          legalVersion: INITIAL_LEGAL_VERSION,
+        },
+      },
+      { upsert: true },
+    );
+    if (result.upsertedCount) created.push(key);
+  }
+  return created;
+}
+
+/** Startup hook: a failure is logged, never fatal (the pages answer 404 until it succeeds). */
+export async function ensureContentPagesOnStartup(): Promise<void> {
+  try {
+    const created = await ensureContentPages();
+    if (created.length) log.info('Created the managed content pages', { pages: created });
+  } catch (error) {
+    log.error('Could not create the managed content pages', { error: serializeError(error) });
+  }
+}

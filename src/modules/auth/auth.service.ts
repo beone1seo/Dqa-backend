@@ -10,9 +10,10 @@ import {
 import { otpEmail } from '../../services/email/email.templates.js';
 import { ApiError, type FieldErrors } from '../../utils/ApiError.js';
 import { generateToken, hashToken, maskEmail } from '../../utils/crypto.js';
-import { LEGAL_DOCUMENT_VERSIONS } from '../legal/legal-documents.js';
+import { currentLegalVersions, isCurrentLegalVersions } from '../legal/legal-documents.js';
 import { dispatchNotification } from '../notifications/notification.publisher.js';
 import { toPublicUser, UserModel, type PublicUser, type UserDocument } from '../users/user.model.js';
+import { LEGAL_CONSENT_MESSAGES } from './auth.validation.js';
 import type {
   ChangePasswordInput,
   EmailOtpInput,
@@ -170,6 +171,10 @@ export async function register(input: RegisterInput): Promise<VerificationTicket
   assertEmailConfigured();
   const now = Date.now();
 
+  // The documents the user accepted must be the versions in force (published from the Dashboard).
+  const legal = await currentLegalVersions();
+  if (!isCurrentLegalVersions(input.legalConsent, legal)) throw ApiError.validation({ legalConsent: LEGAL_CONSENT_MESSAGES.outdated });
+
   const [byEmail, byPhone] = await Promise.all([
     UserModel.findOne({ email: input.email }),
     UserModel.findOne({ phone: input.phone }),
@@ -200,8 +205,8 @@ export async function register(input: RegisterInput): Promise<VerificationTicket
     // The request proved acceptance of the versions in force (auth.validation rejects anything
     // else); what is stored comes from the server: its versions and its clock.
     legalConsent: {
-      termsVersion: LEGAL_DOCUMENT_VERSIONS.terms,
-      privacyVersion: LEGAL_DOCUMENT_VERSIONS.privacy,
+      termsVersion: legal.terms,
+      privacyVersion: legal.privacy,
       acceptedAt: new Date(now),
     },
     isEmailVerified: false,

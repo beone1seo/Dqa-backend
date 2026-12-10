@@ -6,6 +6,7 @@ import { documentsRouter } from '../modules/documents/documents.routes.js';
 import { reviewsRouter } from '../modules/reviews/reviews.routes.js';
 import { notificationsRouter } from '../modules/notifications/notifications.routes.js';
 import { seoRouter } from '../modules/seo/seo.routes.js';
+import { pagesRouter } from '../modules/content/content.routes.js';
 
 /**
  * Central API router, mounted at /api.
@@ -23,6 +24,8 @@ apiRouter.use('/documents', documentsRouter);
 apiRouter.use('/review-requests', reviewsRouter);
 // Public SEO settings of the website pages (GET /api/seo/pages).
 apiRouter.use('/seo', seoRouter);
+// Published content pages: من نحن, سياسة الخصوصية, الشروط والأحكام (GET /api/pages/:key).
+apiRouter.use('/pages', pagesRouter);
 // Admin Dashboard (role admin only).
 apiRouter.use('/admin', adminRouter);
 // Public services catalogue and quick health check (GET /api/services, GET /api/health-check).
