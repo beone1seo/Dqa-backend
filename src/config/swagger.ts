@@ -100,6 +100,8 @@ const swaggerOptions: swaggerJsdoc.Options = {
       { name: 'Push subscriptions', description: 'Push destinations (open to guests)' },
       { name: 'Notifications', description: 'In-app notification inbox and preferences (signed-in users)' },
       { name: 'SEO', description: 'Public SEO settings of the website pages' },
+      { name: 'Documents', description: "The signed-in customer's own documents (strictly isolated per account)" },
+      { name: 'Admin - Documents', description: 'Customers and their documents, read-only (role admin only)' },
       { name: 'Admin - Notification campaigns', description: 'Admin announcements to website / app users (role admin only)' },
       { name: 'Admin - SEO', description: 'Website SEO settings per page (role admin only)' },
     ],

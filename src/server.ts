@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, ensureIndexes } from './config/database.js';
 import { env } from './config/env.js';
 import { ensureInitialCatalogOnStartup } from './modules/catalog/catalog-seed.js';
+import { reportDocumentStorage } from './modules/documents/document-storage.js';
 import { kickCampaignWorker } from './modules/notifications/campaign.worker.js';
 import { reportEmailConfiguration } from './services/email/email.service.js';
 import { createLogger, serializeError } from './utils/logger.js';
@@ -53,6 +54,8 @@ async function bootstrap(): Promise<void> {
 
   // 3. Report whether OTP emails can be delivered (does not block startup).
   void reportEmailConfiguration();
+  // 3b. Report whether the private customer-documents folder is configured and writable.
+  void reportDocumentStorage();
 
   // 4. Start the HTTP server.
   const app = createApp();

@@ -67,6 +67,12 @@ const envSchema = z
 
     // Admin uploads (service images). Optional: defaults to ./uploads next to the running app.
     UPLOADS_DIR: optionalString,
+
+    // Customer documents (private files, never served statically). Optional: defaults to
+    // ./private-documents next to the running app; in production point it at a persistent disk.
+    DOCUMENTS_DIR: optionalString,
+    /** Largest accepted customer document, in megabytes. */
+    DOCUMENT_MAX_MB: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(1).max(50).default(10)),
   })
   .superRefine((value, ctx) => {
     const production = value.NODE_ENV === 'production';
@@ -108,6 +114,13 @@ const envSchema = z
     if (value.VAPID_SUBJECT && !/^(mailto:|https:\/\/)/.test(value.VAPID_SUBJECT)) {
       ctx.addIssue({ code: 'custom', path: ['VAPID_SUBJECT'], message: 'must start with mailto: or https://' });
     }
+    // Customer documents must never sit inside the publicly served uploads folder (/uploads).
+    const uploadsRoot = path.resolve(value.UPLOADS_DIR ?? 'uploads');
+    const documentsRoot = path.resolve(value.DOCUMENTS_DIR ?? 'private-documents');
+    const fromUploads = path.relative(uploadsRoot, documentsRoot);
+    if (fromUploads === '' || (!fromUploads.startsWith('..') && !path.isAbsolute(fromUploads))) {
+      ctx.addIssue({ code: 'custom', path: ['DOCUMENTS_DIR'], message: 'must not be UPLOADS_DIR or inside it (UPLOADS_DIR is served publicly at /uploads)' });
+    }
     const secure = value.COOKIE_SECURE ?? value.NODE_ENV === 'production';
     if (value.COOKIE_SAMESITE === 'none' && !secure) {
       ctx.addIssue({ code: 'custom', path: ['COOKIE_SAMESITE'], message: '"none" requires COOKIE_SECURE=true' });
@@ -138,6 +151,15 @@ export const env = Object.freeze({
   webOrigins: parseOrigins(raw.WEB_URL),
   /** Absolute folder for files uploaded from the Admin Dashboard (served at /uploads). */
   uploadsDir: path.resolve(raw.UPLOADS_DIR ?? 'uploads'),
+
+  /** Customer documents: private storage, only streamed by the authenticated document endpoints. */
+  documents: Object.freeze({
+    /** Absolute folder (outside the public uploads folder, see validation above). Never sent to clients. */
+    dir: path.resolve(raw.DOCUMENTS_DIR ?? 'private-documents'),
+    /** False when DOCUMENTS_DIR is not set: files then live next to the app (lost on redeploys on most hosts). */
+    dirConfigured: Boolean(raw.DOCUMENTS_DIR),
+    maxFileBytes: raw.DOCUMENT_MAX_MB * 1024 * 1024,
+  }),
 
   auth: Object.freeze({
     accessTokenSecret: raw.JWT_ACCESS_SECRET,

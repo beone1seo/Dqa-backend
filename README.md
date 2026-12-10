@@ -56,6 +56,8 @@ the configuration at startup and exits with a clear message if something is miss
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | for email | SMTP delivery of verification / reset codes |
 | `EMAIL_DEV_OUTBOX_DIR` | dev only | Without SMTP, write emails as files to this folder instead of sending (refused in production) |
 | `UPLOADS_DIR` | no | Folder for images uploaded from the Admin Dashboard (served at `/uploads/...`). Default `./uploads`; in production point it at a persistent disk so uploads survive redeploys |
+| `DOCUMENTS_DIR` | in production | Private folder for customer documents (never served statically; must not be inside `UPLOADS_DIR`). Default `./private-documents`; in production set it to a persistent disk path outside the deployed app folder, or documents are lost on redeploy (a warning is logged at startup while it is unset) |
+| `DOCUMENT_MAX_MB` | no | Largest customer document in MB (1–50, default 10) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | for web push | Web Push keys. Generate with `node -e "console.log(require('web-push').generateVAPIDKeys())"`; the subject is `mailto:you@domain` or an `https://` URL |
 
 Generate secrets with:
@@ -105,6 +107,21 @@ content is managed from the Admin Dashboard (no client holds a copy).
   with a missing or inactive target are omitted), and the emergency screen with its button action
   (`contact`, `phone`, `whatsapp`, `url` or `service`).
 
+**Documents – `/api/documents`** (signed-in customers; guests get 401). The customer's own
+documents only: every query is scoped by the session's user id, and another customer's document id
+answers 404 `DOCUMENT_NOT_FOUND` exactly like a missing one. The owner is never read from the request
+and cannot be changed.
+
+- `GET /` (`category`, `page`, `limit`), `GET /summary` (total, per category, last upload, limits),
+  `GET /:id`, `PATCH /:id` (`name`, `category`, `notes`), `DELETE /:id` (record and file)
+- `POST /` multipart: `file` (PDF / JPG / PNG, type checked from the content, ≤ `DOCUMENT_MAX_MB`)
+  plus `name`, `category` (`tax`, `legal`, `identity`) and optional `notes`
+- `GET /:id/file?disposition=inline|attachment`: authenticated file stream (`Cache-Control: no-store`)
+
+Files are stored under `DOCUMENTS_DIR` with server-generated names (`<userId>/<random>.<ext>`), never
+in MongoDB and never under the public `/uploads`. MongoDB 5.0+ is required (per-customer counts use
+`$lookup` with `localField` and a pipeline).
+
 **Admin – `/api/admin`** (signed-in **and** `role: "admin"`, checked against the database on every
 request; others get 403 `ADMIN_REQUIRED`). Admins are only created by `npm run admin:create`;
 there is no way to become admin through the API.
@@ -122,6 +139,10 @@ there is no way to become admin through the API.
   `POST /health-check/questions`, `PATCH /health-check/questions/:id`, `PUT /health-check/questions/reorder`,
   `GET /health-check/questions/:id/impact`, `DELETE /health-check/questions/:id[?force=true]`
   (409 `QUESTION_IN_USE` when answers lead to it or it is the start question).
+- Customer documents (read-only for admins): `GET /documents/summary` (customers, documents),
+  `GET /documents/customers` (`search`, `sort` = `newest` / `name` / `documents` / `lastUpload`, `page`,
+  `limit`), `GET /documents/customers/documents?email=` (the customer and their documents, each with
+  its owner), `GET /documents/:id/file` (each access is logged). Admins cannot edit or delete documents.
 - Users: `GET /users` (`search` by name / email / phone, `status`, `role`, `volume`, `push`,
   `from` / `to` (YYYY-MM-DD), `sort`, `page`, `limit`), `GET /users/details?email=`. Responses carry
   readable profile data only: no internal ids, password hashes, tokens or OTP data.
@@ -179,7 +200,8 @@ Target: `https://api.dqaaccounting.com`, serving the website at `https://dqaacco
 
 Production environment (set in the hosting panel, never committed):
 `NODE_ENV=production`, `MONGO_URI`, `WEB_URL=https://dqaaccounting.com`, `JWT_ACCESS_SECRET`,
-`OTP_HASH_SECRET`, the `SMTP_*` / `EMAIL_FROM` variables, and optionally the `VAPID_*` keys.
+`OTP_HASH_SECRET`, the `SMTP_*` / `EMAIL_FROM` variables, `DOCUMENTS_DIR` (a persistent folder
+outside the app directory, for customer documents) and optionally the `VAPID_*` keys.
 Leave `EMAIL_DEV_OUTBOX_DIR` unset. `PORT` is usually provided by the host.
 
 - **Cookies**: the website and the API share the site `dqaaccounting.com`, so the default

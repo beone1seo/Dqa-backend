@@ -22,3 +22,6 @@ coverage/
 
 # Files uploaded from the Admin Dashboard (service images)
 uploads/
+
+# Customer documents (private, default DOCUMENTS_DIR)
+private-documents/

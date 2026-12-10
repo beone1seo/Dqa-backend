@@ -25,6 +25,12 @@ import {
   sendCampaignSchema,
   updateCampaignSchema,
 } from '../notifications/campaign.validation.js';
+import {
+  adminCustomerDocumentsQuerySchema,
+  adminCustomersQuerySchema,
+  documentFileQuerySchema,
+  documentIdParamsSchema,
+} from '../documents/documents.validation.js';
 import { saveSeoPageSchema, seoKeyParamsSchema } from '../seo/seo.validation.js';
 import { parseImageUpload, uploadServiceImage } from './admin-uploads.js';
 import * as controller from './admin.controller.js';
@@ -57,6 +63,11 @@ import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation
  *
  *   GET    /users                         ?search=&status=&role=&volume=&push=&from=&to=&sort=&page=&limit=
  *   GET    /users/details?email=
+ *
+ *   GET    /documents/summary               customers and documents totals
+ *   GET    /documents/customers             ?search=&sort=newest|name|documents|lastUpload&page=&limit=
+ *   GET    /documents/customers/documents   ?email=&category=&page=&limit=
+ *   GET    /documents/:id/file              ?disposition=inline|attachment  (read-only: no admin edit / delete)
  *
  *   GET    /notifications/config            text limits, push channels configured
  *   GET    /notifications/campaigns         ?search=&status=&page=&limit=
@@ -101,6 +112,79 @@ adminRouter.delete('/health-check/questions/:id', byId, validateQuery(deleteQues
 
 adminRouter.get('/users', validateQuery(listUsersQuerySchema), asyncHandler(controller.listUsers));
 adminRouter.get('/users/details', validateQuery(userDetailsQuerySchema), asyncHandler(controller.userDetails));
+
+/**
+ * @openapi
+ * /api/admin/documents/summary:
+ *   get:
+ *     tags: [Admin - Documents]
+ *     summary: Registered customers and uploaded documents (database counts)
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *     responses:
+ *       200:
+ *         description: '{ totalCustomers, totalDocuments, customersWithDocuments, totalBytes }'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ * /api/admin/documents/customers:
+ *   get:
+ *     tags: [Admin - Documents]
+ *     summary: Customers with their document count and last upload date
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - { name: search, in: query, schema: { type: string, maxLength: 100 }, description: Name, email or phone }
+ *       - { name: sort, in: query, schema: { type: string, enum: [newest, name, documents, lastUpload], default: newest } }
+ *       - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+ *       - { name: limit, in: query, schema: { type: integer, minimum: 5, maximum: 100, default: 20 } }
+ *     responses:
+ *       200:
+ *         description: '{ items: { email, fullName, phone, isEmailVerified, createdAt, documentsCount, lastUploadedAt, totalBytes }[], page, limit, total, totalPages }'
+ * /api/admin/documents/customers/documents:
+ *   get:
+ *     tags: [Admin - Documents]
+ *     summary: One customer (by email) and their documents, newest first
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - { name: email, in: query, required: true, schema: { type: string } }
+ *       - { name: category, in: query, schema: { type: string, enum: [tax, legal, identity] } }
+ *       - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+ *       - { name: limit, in: query, schema: { type: integer, minimum: 5, maximum: 100, default: 20 } }
+ *     responses:
+ *       200:
+ *         description: '{ customer, items: (CustomerDocument & { owner: { email, fullName } })[], page, limit, total, totalPages }'
+ *       404:
+ *         description: USER_NOT_FOUND
+ * /api/admin/documents/{id}/file:
+ *   get:
+ *     tags: [Admin - Documents]
+ *     summary: A customer's document file (authenticated stream; each access is logged)
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *       - $ref: '#/components/parameters/DocumentId'
+ *       - { name: disposition, in: query, schema: { type: string, enum: [inline, attachment], default: attachment } }
+ *     responses:
+ *       200:
+ *         description: The file.
+ *       404:
+ *         description: DOCUMENT_NOT_FOUND or DOCUMENT_FILE_MISSING
+ */
+// Customer documents: read-only for admins (view / download; never edit, move or delete).
+adminRouter.get('/documents/summary', asyncHandler(controller.documentsSummary));
+adminRouter.get('/documents/customers', validateQuery(adminCustomersQuerySchema), asyncHandler(controller.documentCustomers));
+adminRouter.get('/documents/customers/documents', validateQuery(adminCustomerDocumentsQuerySchema), asyncHandler(controller.customerDocuments));
+adminRouter.get(
+  '/documents/:id/file',
+  rl.documentFiles.ip,
+  validateParams(documentIdParamsSchema),
+  validateQuery(documentFileQuerySchema),
+  asyncHandler(controller.documentFile),
+);
 
 /**
  * @openapi

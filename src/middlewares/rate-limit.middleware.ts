@@ -77,4 +77,10 @@ export const rateLimiters = {
   /** Admin Dashboard API (signed-in admins only). */
   admin: { ip: limiter('admin-ip', 15 * MINUTE, 1500 * scale) },
   adminUploads: { ip: limiter('admin-uploads-ip', 60 * MINUTE, 60 * scale) },
+  /** Customer documents: list / details / rename / delete. */
+  documents: { ip: limiter('documents-ip', 15 * MINUTE, 600 * scale) },
+  /** Customer document uploads (each up to DOCUMENT_MAX_MB). */
+  documentUploads: { ip: limiter('document-uploads-ip', 60 * MINUTE, 60 * scale) },
+  /** Document file streams (view / download), customers and admins. */
+  documentFiles: { ip: limiter('document-files-ip', 15 * MINUTE, 300 * scale) },
 };

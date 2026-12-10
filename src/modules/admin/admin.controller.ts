@@ -10,6 +10,9 @@ import * as services from '../catalog/services.service.js';
 import type { CreateServiceInput, ReorderServicesInput, UpdateServiceInput } from '../catalog/services.validation.js';
 import * as healthCheck from '../health-check/health-check.service.js';
 import type { CreateQuestionInput, ReorderQuestionsInput, UpdateQuestionInput, UpdateSettingsInput } from '../health-check/health-check.validation.js';
+import { sendDocument } from '../documents/documents.controller.js';
+import type { AdminCustomerDocumentsQuery, AdminCustomersQuery, DocumentFileQuery } from '../documents/documents.validation.js';
+import * as adminDocuments from './admin-documents.service.js';
 import { getOverview } from './admin-overview.service.js';
 import * as users from './admin-users.service.js';
 import type { ListUsersQuery } from './admin.validation.js';
@@ -94,6 +97,25 @@ export async function listUsers(_req: Request, res: Response) {
 export async function userDetails(_req: Request, res: Response) {
   const { email } = res.locals.query as { email: string };
   ApiResponse.success(res, { user: await users.getUserDetails(email) });
+}
+
+// ---------------------------------------------------------------- customer documents (read-only)
+export async function documentsSummary(_req: Request, res: Response) {
+  ApiResponse.success(res, await adminDocuments.getDocumentsSummary());
+}
+
+export async function documentCustomers(_req: Request, res: Response) {
+  ApiResponse.success(res, await adminDocuments.listDocumentCustomers(res.locals.query as AdminCustomersQuery));
+}
+
+export async function customerDocuments(_req: Request, res: Response) {
+  ApiResponse.success(res, await adminDocuments.getCustomerDocuments(res.locals.query as AdminCustomerDocumentsQuery));
+}
+
+export async function documentFile(_req: Request, res: Response) {
+  const { disposition } = res.locals.query as DocumentFileQuery;
+  const adminId = String(res.locals.adminId);
+  await sendDocument(res, await adminDocuments.openDocumentForAdmin(adminId, idParam(res)), disposition);
 }
 
 // ---------------------------------------------------------------- notification campaigns

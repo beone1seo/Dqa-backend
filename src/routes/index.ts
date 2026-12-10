@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { adminRouter } from '../modules/admin/admin.routes.js';
 import { authRouter } from '../modules/auth/auth.routes.js';
 import { catalogRouter } from '../modules/catalog/catalog.routes.js';
+import { documentsRouter } from '../modules/documents/documents.routes.js';
 import { notificationsRouter } from '../modules/notifications/notifications.routes.js';
 import { seoRouter } from '../modules/seo/seo.routes.js';
 
@@ -16,6 +17,8 @@ export const apiRouter = Router();
 
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/notifications', notificationsRouter);
+// The signed-in customer's own documents ("مستنداتي").
+apiRouter.use('/documents', documentsRouter);
 // Public SEO settings of the website pages (GET /api/seo/pages).
 apiRouter.use('/seo', seoRouter);
 // Admin Dashboard (role admin only).

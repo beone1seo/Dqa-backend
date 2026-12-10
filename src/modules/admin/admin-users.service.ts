@@ -130,28 +130,36 @@ function arabicPattern(word: string): string {
     .replace(/[هة]/g, '[هة]');
 }
 
+/**
+ * Search by name (every word matches one of the three name parts, Arabic-insensitive), email or
+ * phone. Null when the search is empty. Shared with the documents management page.
+ */
+export function userSearchFilter(rawSearch: string | undefined): Filter | null {
+  const search = toAsciiDigits(rawSearch ?? '').trim().replace(/\s+/g, ' ');
+  if (!search) return null;
+  const or: Filter[] = [{ email: { $regex: escapeRegex(search.toLowerCase()) } }];
+  const digits = search.replace(/[\s()+-]/g, '');
+  if (/^\d{3,}$/.test(digits)) {
+    // 010..., 2010..., +2010...: search the national part of the stored +20 number.
+    const national = digits.replace(/^(20|0)/, '');
+    or.push({ phone: { $regex: escapeRegex(national) } });
+  }
+  // Every word must match one of the three name parts.
+  const words = search.split(' ').filter(Boolean).slice(0, 5);
+  or.push({
+    $and: words.map((word) => {
+      const re = { $regex: arabicPattern(word), $options: 'i' };
+      return { $or: [{ firstName: re }, { secondName: re }, { thirdName: re }] };
+    }),
+  });
+  return { $or: or };
+}
+
 function buildFilter(query: ListUsersQuery, now: Date): Filter {
   const and: Filter[] = [];
 
-  const search = toAsciiDigits(query.search ?? '').trim().replace(/\s+/g, ' ');
-  if (search) {
-    const or: Filter[] = [{ email: { $regex: escapeRegex(search.toLowerCase()) } }];
-    const digits = search.replace(/[\s()+-]/g, '');
-    if (/^\d{3,}$/.test(digits)) {
-      // 010..., 2010..., +2010...: search the national part of the stored +20 number.
-      const national = digits.replace(/^(20|0)/, '');
-      or.push({ phone: { $regex: escapeRegex(national) } });
-    }
-    // Every word must match one of the three name parts.
-    const words = search.split(' ').filter(Boolean).slice(0, 5);
-    or.push({
-      $and: words.map((word) => {
-        const re = { $regex: arabicPattern(word), $options: 'i' };
-        return { $or: [{ firstName: re }, { secondName: re }, { thirdName: re }] };
-      }),
-    });
-    and.push({ $or: or });
-  }
+  const search = userSearchFilter(query.search);
+  if (search) and.push(search);
 
   if (query.status === 'pending') and.push({ isEmailVerified: false });
   if (query.status === 'active') and.push({ isEmailVerified: true, $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }] });
