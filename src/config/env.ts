@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { createLogger } from '../utils/logger.js';
 
@@ -39,6 +40,8 @@ const envSchema = z
       .min(1, 'MONGO_URI is required')
       .refine((uri) => !/<[^>]+>/.test(uri), 'MONGO_URI still contains a placeholder such as <db_password>'),
     WEB_URL: z.string().trim().default(''),
+    /** Public website origin used in the sitemap's absolute URLs. Default: the first WEB_URL origin. */
+    SITE_URL: z.string().trim().default(''),
     // Reverse proxies in front of the app. Unset: 1 in production (Hostinger and most hosts use one), else 0.
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).optional(),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).optional(),
@@ -74,6 +77,12 @@ const envSchema = z
     DOCUMENTS_DIR: optionalString,
     /** Largest accepted customer document, in megabytes. */
     DOCUMENT_MAX_MB: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(1).max(50).default(10)),
+
+    // Server-side 301 redirects of old service / page addresses: absolute path of the website's
+    // .htaccess (its public_html) when the API runs on the same hosting account and may write it.
+    // Optional: when empty, the rules are served at GET /api/redirects/htaccess and the website build
+    // bakes them into dist/.htaccess instead.
+    WEBSITE_HTACCESS_PATH: optionalString,
   })
   .superRefine((value, ctx) => {
     const production = value.NODE_ENV === 'production';
@@ -91,6 +100,19 @@ const envSchema = z
         ctx.addIssue({ code: 'custom', path: ['WEB_URL'], message: `"${origin}" is not an origin (use e.g. https://dqaaccounting.com, no path)` });
       } else if (production && !origin.startsWith('https://')) {
         ctx.addIssue({ code: 'custom', path: ['WEB_URL'], message: `"${origin}" must use https:// in production` });
+      }
+    }
+    if (value.SITE_URL) {
+      let siteOrigin: string | undefined;
+      try {
+        siteOrigin = new URL(value.SITE_URL).origin;
+      } catch {
+        siteOrigin = undefined;
+      }
+      if (siteOrigin !== value.SITE_URL.replace(/\/+$/, '')) {
+        ctx.addIssue({ code: 'custom', path: ['SITE_URL'], message: 'must be an origin such as https://dqaaccounting.com (no path)' });
+      } else if (production && !siteOrigin.startsWith('https://')) {
+        ctx.addIssue({ code: 'custom', path: ['SITE_URL'], message: 'must use https:// in production' });
       }
     }
     if (production && origins.length === 0) {
@@ -126,6 +148,9 @@ const envSchema = z
     if (production && value.DOCUMENTS_DIR && !path.isAbsolute(value.DOCUMENTS_DIR)) {
       ctx.addIssue({ code: 'custom', path: ['DOCUMENTS_DIR'], message: 'must be an absolute path in production (a persistent folder outside the app folder)' });
     }
+    if (value.WEBSITE_HTACCESS_PATH && (!path.isAbsolute(value.WEBSITE_HTACCESS_PATH) || path.basename(value.WEBSITE_HTACCESS_PATH) !== '.htaccess')) {
+      ctx.addIssue({ code: 'custom', path: ['WEBSITE_HTACCESS_PATH'], message: 'must be the absolute path of the website .htaccess file (e.g. /home/<user>/domains/<domain>/public_html/.htaccess)' });
+    }
     const secure = value.COOKIE_SECURE ?? value.NODE_ENV === 'production';
     if (value.COOKIE_SAMESITE === 'none' && !secure) {
       ctx.addIssue({ code: 'custom', path: ['COOKIE_SAMESITE'], message: '"none" requires COOKIE_SECURE=true' });
@@ -146,6 +171,15 @@ const raw = parsed.data;
 const isProduction = raw.NODE_ENV === 'production';
 const documentsDir = path.resolve(raw.DOCUMENTS_DIR ?? 'private-documents');
 
+/**
+ * The deployed app folder: the backend package root (the folder holding package.json and dist/),
+ * found from this module's own location (src/config or dist/config -> two levels up). It must NOT be
+ * process.cwd(): process managers (Hostinger / LiteSpeed lsnode, Passenger, PM2 with another cwd) may
+ * start the app from the home folder or from "/", which made every DOCUMENTS_DIR look "inside the
+ * app folder" and refused every document upload (503 DOCUMENT_STORAGE_UNAVAILABLE).
+ */
+export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
 /** True when `target` is `folder` itself or somewhere inside it. */
 function isInside(target: string, folder: string): boolean {
   const relative = path.relative(path.resolve(folder), target);
@@ -161,10 +195,18 @@ export const env = Object.freeze({
   trustProxy: raw.TRUST_PROXY ?? (isProduction ? 1 : 0),
   /** Allowed browser origins, parsed from the comma-separated WEB_URL. */
   webOrigins: parseOrigins(raw.WEB_URL),
+  /** Public website origin (sitemap URLs): SITE_URL, else the first WEB_URL origin, else '' (unknown). */
+  siteUrl: (raw.SITE_URL || parseOrigins(raw.WEB_URL)[0] || '').replace(/\/+$/, ''),
   /** Absolute folder for files uploaded from the Admin Dashboard (served at /uploads). */
   uploadsDir: path.resolve(raw.UPLOADS_DIR ?? 'uploads'),
 
   /** Customer documents: private storage, only streamed by the authenticated document endpoints. */
+  /** Server-side redirects of old addresses (see modules/slugs/redirect-sync.ts). */
+  redirects: Object.freeze({
+    /** Absolute path of the website's .htaccess, or null (rules served for the build only). Never sent to clients. */
+    htaccessPath: raw.WEBSITE_HTACCESS_PATH ?? null,
+  }),
+
   documents: Object.freeze({
     /** Absolute folder (outside the public uploads folder, see validation above). Never sent to clients. */
     dir: documentsDir,
@@ -172,9 +214,10 @@ export const env = Object.freeze({
     dirConfigured: Boolean(raw.DOCUMENTS_DIR),
     /**
      * True when the folder is the app folder or inside it (the folder a deployment replaces, e.g.
-     * ./private-documents). The app folder is the one the server is started from (npm start).
+     * ./private-documents). The app folder is the backend package root (APP_ROOT), not the
+     * process's working folder.
      */
-    insideAppDir: isInside(documentsDir, process.cwd()),
+    insideAppDir: isInside(documentsDir, APP_ROOT),
     maxFileBytes: raw.DOCUMENT_MAX_MB * 1024 * 1024,
   }),
 

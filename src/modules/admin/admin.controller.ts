@@ -55,6 +55,10 @@ export async function serviceDeletionImpact(_req: Request, res: Response) {
   ApiResponse.success(res, await services.getDeletionImpact(idParam(res)));
 }
 
+export async function restoreServiceSeoDefaults(_req: Request, res: Response) {
+  ApiResponse.success(res, { service: await services.restoreServiceSeoDefaults(idParam(res)) }, 'تمت استعادة إعدادات SEO الافتراضية');
+}
+
 export async function deleteService(_req: Request, res: Response) {
   ApiResponse.success(res, await services.deleteService(idParam(res), forceQuery(res)), 'تم حذف الخدمة');
 }
@@ -160,6 +164,10 @@ export async function listSeoPages(_req: Request, res: Response) {
 
 export async function saveSeoPage(req: Request, res: Response) {
   ApiResponse.success(res, { page: await seo.saveSeoPage(seoKeyParam(res), req.body as SaveSeoPageInput, adminIdOf(res)) }, 'تم حفظ إعدادات SEO');
+}
+
+export async function restoreSeoDefaults(_req: Request, res: Response) {
+  ApiResponse.success(res, { page: await seo.restoreSeoDefaults(seoKeyParam(res)) }, 'تمت العودة للوضع الافتراضي');
 }
 
 export async function resetSeoPage(_req: Request, res: Response) {

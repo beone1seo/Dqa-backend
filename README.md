@@ -48,6 +48,7 @@ the configuration at startup and exits with a clear message if something is miss
 | `PORT` | no | HTTP port, default `5000` |
 | `MONGO_URI` | **yes** | MongoDB connection string (database `dqa`) |
 | `WEB_URL` | **prod** | Allowed browser origin(s) for CORS, comma-separated origins only (e.g. `https://dqaaccounting.com`). Must be `https://` in production |
+| `SITE_URL` | no | Public website origin used in `/sitemap.xml` (e.g. `https://dqaaccounting.com`). Default: the first `WEB_URL` origin |
 | `JWT_ACCESS_SECRET` | **yes** | Long random string (≥ 32 chars) for access tokens |
 | `OTP_HASH_SECRET` | **yes** | Long random string (≥ 32 chars, different from the JWT secret) for hashing codes |
 | `ACCESS_TOKEN_TTL_MINUTES` / `REFRESH_TOKEN_TTL_DAYS` | no | Session lifetimes (defaults 15 min / 30 days) |
@@ -107,6 +108,42 @@ content is managed from the Admin Dashboard (no client holds a copy).
   `{type:"service", path:[slugs]}`, `{type:"question", questionId}` or `{type:"emergency"}`; options
   with a missing or inactive target are omitted), and the emergency screen with its button action
   (`contact`, `phone`, `whatsapp`, `url` or `service`).
+
+**Content pages, addresses (slugs) and SEO (public).** Website and mobile read the same source.
+
+- `GET /api/pages` → published pages `{key, slug, path, layout, legal, system, title, summary,
+  showInMenu, order}` in Dashboard order. `key` is stable (`about`, `privacy`, `terms`, `page-xxxxxxxx`);
+  `slug` is the website address (`/<slug>`) and can be changed by an admin.
+- `GET /api/pages/:key`, `GET /api/pages/by-slug/:slug` → one published page (404 otherwise).
+- `GET /api/pages/legal/versions` → `{ versions, documents }`: versions a registration must accept
+  and each document's title and address (consent links).
+- `GET /api/redirects/resolve?path=` → `{ path, kind }`: current address of an old address
+  (service or page whose slug changed), or 404 `REDIRECT_NOT_FOUND`. Old addresses are stored in
+  `slug_redirects` as old path → item id, so the answer is always the item's **live** address (no
+  chains, no loops); a new item taking an old address replaces its redirect; deleting an item removes
+  its redirects. Service slugs are unique across the whole catalogue, so nested renames resolve too.
+- `GET /api/seo/pages` → every page of the SEO registry `{key, path, group, label, defaults, custom}`.
+  `defaults` are the original system values (stored once in `seo_defaults`, never overwritten;
+  generated from the page title / summary for pages without predefined defaults); `custom` is the
+  admin's values (`seo_pages`, replaced as a whole on save; `null` = defaults apply).
+- `GET /sitemap.xml` (outside `/api`): built live from the published pages, active services and SEO
+  settings, using `SITE_URL`; pages set to `noindex` or with a canonical pointing elsewhere are left
+  out. 503 `SITEMAP_UNAVAILABLE` when no site origin is configured.
+
+Slugs: lower-case words and dashes, max 80, unique (services across the catalogue; pages among
+pages), never a word reserved for a fixed route (`src/modules/slugs/reserved-routes.ts`). Changing an
+existing slug requires `confirmSlugChange: true`, else 409 `SLUG_CHANGE_CONFIRMATION_REQUIRED` with
+`details {oldSlug, newSlug, oldPath, newPath}`. Notification campaigns store a service by id
+(`{screen:'service', serviceId}`) and a page by key (`{screen:'page', pageKey}`); the address is
+refreshed at send time.
+
+**Admin – pages, slugs and SEO**: `POST /api/admin/pages` (new draft page), `PUT /api/admin/pages/reorder`,
+`PATCH /api/admin/pages/:key/settings` (`slug`, `showInMenu`, `confirmSlugChange`),
+`DELETE /api/admin/pages/:key` (pages added by admins only; system pages answer 409
+`CONTENT_PAGE_SYSTEM`), `GET /api/admin/slugs/check?kind=service|page&slug=&exclude=`,
+`GET /api/admin/redirects`, `POST /api/admin/seo/pages/:key/restore-defaults` and
+`POST /api/admin/services/:id/seo/restore-defaults` ("عودة للوضع الافتراضي": remove the custom
+values; content and other settings untouched).
 
 **Documents – `/api/documents`** (signed-in customers; guests get 401). The customer's own
 documents only: every query is scoped by the session's user id, and another customer's document id

@@ -9,18 +9,44 @@
  * upload or an https URL.
  */
 
+/**
+ * System pages: created at start-up, never deletable (their slug and content stay editable).
+ * Admins add any number of custom pages next to them (key "page-<random>").
+ */
 export const CONTENT_PAGE_KEYS = ['about', 'privacy', 'terms'] as const;
-export type ContentPageKey = (typeof CONTENT_PAGE_KEYS)[number];
+export type SystemPageKey = (typeof CONTENT_PAGE_KEYS)[number];
+/** Any page key: a system key or a custom page key. */
+export type ContentPageKey = string;
+export const isSystemPage = (key: string): key is SystemPageKey => (CONTENT_PAGE_KEYS as readonly string[]).includes(key);
+
+/** Stable page identifier (also the page's SEO key): lower-case words and dashes. */
+export const CONTENT_PAGE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** Legal documents: their publication can issue a new version that registration must accept. */
-export const LEGAL_PAGE_KEYS = ['terms', 'privacy'] as const satisfies readonly ContentPageKey[];
+export const LEGAL_PAGE_KEYS = ['terms', 'privacy'] as const satisfies readonly SystemPageKey[];
 export type LegalPageKey = (typeof LEGAL_PAGE_KEYS)[number];
-export const isLegalPage = (key: ContentPageKey): key is LegalPageKey => (LEGAL_PAGE_KEYS as readonly string[]).includes(key);
+export const isLegalPage = (key: string): key is LegalPageKey => (LEGAL_PAGE_KEYS as readonly string[]).includes(key);
 
-/** Website route of each page (SEO key = page key, see the website's seo-pages.js). */
-export const CONTENT_PAGE_PATHS: Record<ContentPageKey, string> = { about: '/about', privacy: '/privacy', terms: '/terms' };
+/**
+ * Page layouts (one design each, shared by the website and the app):
+ *  - sections: the "من نحن" design (hero, content cards, features grid, spotlight band),
+ *  - legal:    the legal document design (numbered sections, table of contents, update date).
+ */
+export const PAGE_LAYOUTS = ['sections', 'legal'] as const;
+export type PageLayout = (typeof PAGE_LAYOUTS)[number];
 
-export const CONTENT_PAGE_LABELS: Record<ContentPageKey, string> = { about: 'من نحن', privacy: 'سياسة الخصوصية', terms: 'الشروط والأحكام' };
+/** Initial settings of the system pages (their addresses before slugs were editable). */
+export const SYSTEM_PAGE_SETTINGS: Record<SystemPageKey, { slug: string; layout: PageLayout; order: number }> = {
+  about: { slug: 'about', layout: 'sections', order: 0 },
+  privacy: { slug: 'privacy', layout: 'legal', order: 1 },
+  terms: { slug: 'terms', layout: 'legal', order: 2 },
+};
+
+/** Dashboard names of the system pages. */
+export const CONTENT_PAGE_LABELS: Record<SystemPageKey, string> = { about: 'من نحن', privacy: 'سياسة الخصوصية', terms: 'الشروط والأحكام' };
+
+/** Most custom pages an organisation can create (keeps the menus and the sitemap sane). */
+export const MAX_CUSTOM_PAGES = 50;
 
 /**
  * Section types (one design component each):
@@ -33,10 +59,9 @@ export const CONTENT_PAGE_LABELS: Record<ContentPageKey, string> = { about: 'م�
 export const CONTENT_SECTION_TYPES = ['hero', 'content', 'features', 'spotlight'] as const;
 export type ContentSectionType = (typeof CONTENT_SECTION_TYPES)[number];
 
-export const SECTION_TYPES_BY_PAGE: Record<ContentPageKey, readonly ContentSectionType[]> = {
-  about: ['hero', 'content', 'features', 'spotlight'],
-  privacy: ['content'],
-  terms: ['content'],
+export const SECTION_TYPES_BY_LAYOUT: Record<PageLayout, readonly ContentSectionType[]> = {
+  sections: ['hero', 'content', 'features', 'spotlight'],
+  legal: ['content'],
 };
 
 /** Blocks of a content section. */

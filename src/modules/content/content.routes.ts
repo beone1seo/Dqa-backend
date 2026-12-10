@@ -8,7 +8,20 @@ import { ApiResponse } from '../../utils/ApiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import type { ContentPageKey } from './content.constants.js';
 import * as content from './content.service.js';
-import { contentPageParamsSchema, publishSchema, saveDraftSchema, type PublishInput, type SaveDraftInput } from './content.validation.js';
+import {
+  contentPageParamsSchema,
+  contentPageSlugParamsSchema,
+  createPageSchema,
+  pageSettingsSchema,
+  publishSchema,
+  reorderPagesSchema,
+  saveDraftSchema,
+  type CreatePageInput,
+  type PageSettingsInput,
+  type PublishInput,
+  type ReorderPagesInput,
+  type SaveDraftInput,
+} from './content.validation.js';
 
 const keyOf = (res: Response) => (res.locals.params as { key: ContentPageKey }).key;
 
@@ -17,8 +30,11 @@ const keyOf = (res: Response) => (res.locals.params as { key: ContentPageKey }).
 /**
  * Published content pages, the single source of the website and the mobile app:
  *
- *   GET /api/pages/legal/versions   versions of the legal documents in force (registration)
- *   GET /api/pages/:key             about | privacy | terms: the published content
+ *   GET /api/pages                  every published page (key, slug, path, title, layout, menu flag)
+ *   GET /api/pages/legal/versions   versions of the legal documents in force (registration), and
+ *                                   each document's title and address (consent links)
+ *   GET /api/pages/by-slug/:slug    the published page at an address (website routes)
+ *   GET /api/pages/:key             the published page by its stable key (about, privacy, terms, page-...)
  *
  * Open to everyone (guests included). Revalidated on every use (no-cache + ETag), so what the
  * Dashboard publishes appears on the next load of the page / screen.
@@ -59,12 +75,34 @@ export const pagesRouter = Router();
  *         description: CONTENT_PAGE_NOT_FOUND (unknown or never published)
  */
 pagesRouter.get(
+  '/',
+  requireClient,
+  rl.catalog.ip,
+  asyncHandler(async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    ApiResponse.success(res, { pages: await content.listPublicPages() });
+  }),
+);
+
+pagesRouter.get(
   '/legal/versions',
   requireClient,
   rl.catalog.ip,
   asyncHandler(async (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-cache');
-    ApiResponse.success(res, { versions: await content.getLegalVersions() });
+    const [versions, documents] = await Promise.all([content.getLegalVersions(), content.getLegalDocuments()]);
+    ApiResponse.success(res, { versions, documents });
+  }),
+);
+
+pagesRouter.get(
+  '/by-slug/:slug',
+  requireClient,
+  rl.catalog.ip,
+  validateParams(contentPageSlugParamsSchema),
+  asyncHandler(async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    ApiResponse.success(res, { page: await content.getPublishedPageBySlug((res.locals.params as { slug: string }).slug) });
   }),
 );
 
@@ -144,6 +182,56 @@ const adminId = (res: Response) => getAuth(res).userId;
 adminPagesRouter.get(
   '/',
   asyncHandler(async (_req: Request, res: Response) => ApiResponse.success(res, await content.listAdminPages())),
+);
+/**
+ * @openapi
+ * /api/admin/pages:
+ *   post:
+ *     tags: [Admin]
+ *     summary: Create a custom page (unpublished draft) — body { title, slug?, layout, showInMenu? }
+ *     responses:
+ *       201: { description: '{ page }' }
+ *       409: { description: SLUG_TAKEN / CONTENT_PAGE_LIMIT }
+ * /api/admin/pages/reorder:
+ *   put:
+ *     tags: [Admin]
+ *     summary: Order of every page (menus) — body { orderedKeys }
+ * /api/admin/pages/{key}/settings:
+ *   patch:
+ *     tags: [Admin]
+ *     summary: Address (slug) and menu flag of a page — body { slug?, showInMenu?, confirmSlugChange? }
+ *     description: A slug change without confirmSlugChange=true answers 409 SLUG_CHANGE_CONFIRMATION_REQUIRED; once changed, the old address redirects to the page.
+ * /api/admin/pages/{key}:
+ *   delete:
+ *     tags: [Admin]
+ *     summary: Delete a custom page (409 CONTENT_PAGE_SYSTEM for من نحن / الخصوصية / الشروط)
+ */
+adminPagesRouter.post(
+  '/',
+  validateBody(createPageSchema),
+  asyncHandler(async (req: Request, res: Response) =>
+    ApiResponse.created(res, await content.createPage(req.body as CreatePageInput, adminId(res)), 'تمت إضافة الصفحة كمسودة'),
+  ),
+);
+adminPagesRouter.put(
+  '/reorder',
+  validateBody(reorderPagesSchema),
+  asyncHandler(async (req: Request, res: Response) =>
+    ApiResponse.success(res, await content.reorderPages(req.body as ReorderPagesInput), 'تم حفظ ترتيب الصفحات'),
+  ),
+);
+adminPagesRouter.patch(
+  '/:key/settings',
+  validateParams(contentPageParamsSchema),
+  validateBody(pageSettingsSchema),
+  asyncHandler(async (req: Request, res: Response) =>
+    ApiResponse.success(res, await content.updatePageSettings(keyOf(res), req.body as PageSettingsInput), 'تم حفظ إعدادات الصفحة'),
+  ),
+);
+adminPagesRouter.delete(
+  '/:key',
+  validateParams(contentPageParamsSchema),
+  asyncHandler(async (_req: Request, res: Response) => ApiResponse.success(res, await content.deletePage(keyOf(res)), 'تم حذف الصفحة')),
 );
 adminPagesRouter.get(
   '/:key',

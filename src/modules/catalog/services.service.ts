@@ -5,6 +5,14 @@ import { HealthCheckQuestionModel, HealthCheckSettingsModel, type OptionLean } f
 import { DEFAULT_SERVICE_ICON } from './service-icons.js';
 import { ServiceModel, type ServiceLean, type ServiceVisualType } from './service.model.js';
 import type { CreateServiceInput, ReorderServicesInput, UpdateServiceInput } from './services.validation.js';
+import {
+  invalidSlugMessage,
+  RESERVED_SERVICE_SLUGS,
+  reservedSlugMessage,
+  SLUG_MAX_LENGTH,
+  SLUG_PATTERN,
+} from '../slugs/reserved-routes.js';
+import { isRedirectPath, recordRedirect, releasePaths, removeRedirectsTo } from '../slugs/slug-redirects.store.js';
 
 // ---------------------------------------------------------------------------
 // Public catalogue (website + mobile app)
@@ -38,7 +46,7 @@ export interface PublicServiceNode {
   /** Main services only: shown on Home. */
   showOnHome: boolean;
   /** Website only (absent in responses to the mobile app). */
-  seo?: { title: string; description: string; ogImageUrl: string };
+  seo?: { title: string; description: string; ogImageUrl: string; canonicalUrl: string; robotsIndex: boolean };
   children: PublicServiceNode[];
 }
 
@@ -60,6 +68,8 @@ const PUBLIC_FIELDS = {
   seoTitle: 1,
   seoDescription: 1,
   ogImageUrl: 1,
+  canonicalUrl: 1,
+  robotsIndex: 1,
   subServicesHeading: 1,
   intro: 1,
   bookingAction: 1,
@@ -88,6 +98,8 @@ type TreeSource = Pick<
   | 'seoTitle'
   | 'seoDescription'
   | 'ogImageUrl'
+  | 'canonicalUrl'
+  | 'robotsIndex'
   | 'subServicesHeading'
   | 'intro'
   | 'bookingAction'
@@ -150,7 +162,13 @@ export async function getPublicServiceTree(options: { includeSeo: boolean }): Pr
           keywords: node.keywords ?? '',
           showOnHome: parentKey === '' ? node.showOnHome : false,
           ...(options.includeSeo && {
-            seo: { title: node.seoTitle ?? '', description: node.seoDescription ?? '', ogImageUrl: node.ogImageUrl ?? '' },
+            seo: {
+              title: node.seoTitle ?? '',
+              description: node.seoDescription ?? '',
+              ogImageUrl: node.ogImageUrl ?? '',
+              canonicalUrl: node.canonicalUrl ?? '',
+              robotsIndex: node.robotsIndex !== false,
+            },
           }),
           children: build(node._id.toString(), { category, bookingAction }),
         };
@@ -203,6 +221,13 @@ export interface AdminService {
   seoTitle: string;
   seoDescription: string;
   ogImageUrl: string;
+  canonicalUrl: string;
+  robotsIndex: boolean;
+  /**
+   * System-generated SEO of the page (from the service's name and content), used for every SEO
+   * field left empty and restored by "عودة للوضع الافتراضي".
+   */
+  seoDefaults: { title: string; description: string; ogImageUrl: string };
   subServicesHeading: string;
   intro: string;
   bookingAction: string;
@@ -210,16 +235,37 @@ export interface AdminService {
   order: number;
   isActive: boolean;
   showOnHome: boolean;
+  /** Current website address (/services/<slug>/<child-slug>...). */
+  path: string;
   /** Health-check answer options (and the emergency button) that open this node. */
   referenceCount: number;
   createdAt: string;
   updatedAt: string;
 }
 
-function toAdminService(node: ServiceLean, referenceCount = 0): AdminService {
+/** SEO of a service page when no custom value is set (generated from its name and content). */
+export function serviceSeoDefaults(node: {
+  title?: string | null;
+  pageTitle?: string | null;
+  pageDescription?: string | null;
+  intro?: string | null;
+  description?: string | null;
+  heroImageUrl?: string | null;
+  imageUrl?: string | null;
+  visualType?: string | null;
+}) {
+  return {
+    title: node.pageTitle || node.title || '',
+    description: node.pageDescription || node.intro || node.description || '',
+    ogImageUrl: node.heroImageUrl || (node.visualType === 'image' ? node.imageUrl ?? '' : ''),
+  };
+}
+
+function toAdminService(node: ServiceLean, referenceCount = 0, path = ''): AdminService {
   return {
     id: node._id.toString(),
     slug: node.slug,
+    path,
     parentId: node.parent ? node.parent.toString() : null,
     depth: node.ancestors?.length ?? 0,
     title: node.title,
@@ -236,6 +282,9 @@ function toAdminService(node: ServiceLean, referenceCount = 0): AdminService {
     seoTitle: node.seoTitle ?? '',
     seoDescription: node.seoDescription ?? '',
     ogImageUrl: node.ogImageUrl ?? '',
+    canonicalUrl: node.canonicalUrl ?? '',
+    robotsIndex: node.robotsIndex !== false,
+    seoDefaults: serviceSeoDefaults(node),
     subServicesHeading: node.subServicesHeading ?? '',
     intro: node.intro ?? '',
     bookingAction: node.bookingAction ?? '',
@@ -269,13 +318,14 @@ export async function listAdminServices(): Promise<AdminService[]> {
   const [nodes, counts] = await Promise.all([ServiceModel.find({}).lean() as unknown as Promise<ServiceLean[]>, referenceCounts()]);
   const byParent = childrenIndex(nodes);
   const result: AdminService[] = [];
-  const walk = (parentKey: string) => {
+  const walk = (parentKey: string, prefix: string) => {
     for (const node of byParent.get(parentKey) ?? []) {
-      result.push(toAdminService(node, counts.get(node._id.toString()) ?? 0));
-      walk(node._id.toString());
+      const path = `${prefix}/${node.slug}`;
+      result.push(toAdminService(node, counts.get(node._id.toString()) ?? 0, path));
+      walk(node._id.toString(), path);
     }
   };
-  walk('');
+  walk('', SERVICES_BASE_PATH);
   return result;
 }
 
@@ -287,9 +337,69 @@ async function findServiceOrThrow(id: string): Promise<ServiceLean> {
   return node;
 }
 
+/** Website / app base route of the catalogue. */
+export const SERVICES_BASE_PATH = '/services';
+
+/** Current address of a node ("/services/<root-slug>/.../<slug>"), from its ancestors' slugs. */
+export async function servicePathOf(node: Pick<ServiceLean, '_id' | 'slug' | 'ancestors'>): Promise<string> {
+  const ancestors = node.ancestors ?? [];
+  if (ancestors.length === 0) return `${SERVICES_BASE_PATH}/${node.slug}`;
+  const rows = (await ServiceModel.find({ _id: { $in: ancestors } }, { slug: 1 }).lean()) as Pick<ServiceLean, '_id' | 'slug'>[];
+  const slugById = new Map(rows.map((row) => [row._id.toString(), row.slug]));
+  const slugs = ancestors.map((id) => slugById.get(id.toString()) ?? '');
+  return `${SERVICES_BASE_PATH}/${[...slugs, node.slug].join('/')}`;
+}
+
+/**
+ * Current public address of a service by id, or null when it does not exist or is hidden (the
+ * service or one of its parents is inactive). Used to resolve notification links and old addresses.
+ */
+export async function publicServicePathById(id: Types.ObjectId | string): Promise<string | null> {
+  const node = (await ServiceModel.findById(id, { slug: 1, ancestors: 1, isActive: 1 }).lean()) as Pick<ServiceLean, '_id' | 'slug' | 'ancestors' | 'isActive'> | null;
+  if (!node?.isActive) return null;
+  const ancestors = node.ancestors ?? [];
+  if (ancestors.length) {
+    const inactive = await ServiceModel.exists({ _id: { $in: ancestors }, isActive: false });
+    if (inactive) return null;
+  }
+  return servicePathOf(node);
+}
+
 export async function getAdminService(id: string): Promise<AdminService> {
   const [node, counts] = await Promise.all([findServiceOrThrow(id), referenceCounts()]);
-  return toAdminService(node, counts.get(id) ?? 0);
+  return toAdminService(node, counts.get(id) ?? 0, await servicePathOf(node));
+}
+
+export interface SlugAvailability {
+  available: boolean;
+  /** Arabic reason when not available. */
+  reason: string | null;
+  /** The address was an old address of something else: taking it replaces that redirect. */
+  replacesRedirect: boolean;
+}
+
+/** Whether a slug can be given to a service (`excludeId`: the service being edited). */
+export async function checkServiceSlug(slug: string, excludeId?: string): Promise<SlugAvailability> {
+  const value = slug.trim().toLowerCase();
+  if (!value || value.length > SLUG_MAX_LENGTH || !SLUG_PATTERN.test(value)) return { available: false, reason: invalidSlugMessage, replacesRedirect: false };
+  if (RESERVED_SERVICE_SLUGS.has(value)) return { available: false, reason: reservedSlugMessage, replacesRedirect: false };
+  const owner = await ServiceModel.findOne({ slug: value }, { _id: 1 }).lean();
+  if (owner && owner._id.toString() !== excludeId) {
+    return { available: false, reason: 'هذا المعرّف مستخدم لخدمة أخرى', replacesRedirect: false };
+  }
+  // Slugs are unique across the catalogue, but the redirect table is keyed by full path: any old
+  // address ending in this slug at the main level is the common case worth flagging.
+  return { available: true, reason: null, replacesRedirect: !owner && (await isRedirectPath(`${SERVICES_BASE_PATH}/${value}`)) };
+}
+
+/** "عودة للوضع الافتراضي" of a service's SEO: clears the custom values, the generated defaults apply again. */
+export async function restoreServiceSeoDefaults(id: string): Promise<AdminService> {
+  await findServiceOrThrow(id);
+  await ServiceModel.updateOne(
+    { _id: new Types.ObjectId(id) },
+    { $set: { seoTitle: '', seoDescription: '', ogImageUrl: '', canonicalUrl: '', robotsIndex: true } },
+  );
+  return getAdminService(id);
 }
 
 /** URL-safe slug for a new node. Arabic titles have no Latin form, so a short random suffix is used. */
@@ -338,6 +448,8 @@ export async function createService(input: CreateServiceInput): Promise<AdminSer
       seoTitle: input.seoTitle ?? '',
       seoDescription: input.seoDescription ?? '',
       ogImageUrl: input.ogImageUrl ?? '',
+      canonicalUrl: input.canonicalUrl ?? '',
+      robotsIndex: input.robotsIndex ?? true,
       subServicesHeading: input.subServicesHeading ?? '',
       intro: input.intro ?? '',
       bookingAction: input.bookingAction ?? '',
@@ -348,7 +460,11 @@ export async function createService(input: CreateServiceInput): Promise<AdminSer
       ancestors,
       order,
     });
-    return toAdminService(created.toObject() as unknown as ServiceLean);
+    const node = created.toObject() as unknown as ServiceLean;
+    const path = await servicePathOf(node);
+    // A new service at an old address: the address now opens it, not the old owner.
+    await releasePaths([path]);
+    return toAdminService(node, 0, path);
   } catch (error) {
     if (duplicateSlug(error)) throw slugTaken();
     throw error;
@@ -357,10 +473,21 @@ export async function createService(input: CreateServiceInput): Promise<AdminSer
 
 export async function updateService(id: string, input: UpdateServiceInput): Promise<AdminService> {
   const node = await findServiceOrThrow(id);
-  const { parentId, ...fields } = input;
+  const { parentId, confirmSlugChange, ...fields } = input;
   const update: Record<string, unknown> = { ...fields };
-  // An emptied slug keeps the current one (slugs are required and stable).
-  if (update.slug === '') delete update.slug;
+  // An emptied slug keeps the current one (slugs are required).
+  if (update.slug === '' || update.slug === node.slug) delete update.slug;
+
+  // Changing the address of an existing page needs an explicit confirmation (the Dashboard shows
+  // the old and the new address first). The old address keeps redirecting afterwards.
+  if (typeof update.slug === 'string' && confirmSlugChange !== true) {
+    const oldPath = await servicePathOf(node);
+    throw ApiError.conflict('تغيير المعرّف يغيّر رابط الخدمة. أكّد التغيير للمتابعة (سيُحوَّل الرابط القديم تلقائياً).', {
+      code: 'SLUG_CHANGE_CONFIRMATION_REQUIRED',
+      details: { oldSlug: node.slug, newSlug: update.slug, oldPath, newPath: `${oldPath.slice(0, oldPath.lastIndexOf('/'))}/${update.slug}` },
+    });
+  }
+  const oldPath = await servicePathOf(node);
 
   const currentParent = node.parent ? node.parent.toString() : null;
   const moving = parentId !== undefined && (parentId ?? null) !== currentParent;
@@ -396,6 +523,14 @@ export async function updateService(id: string, input: UpdateServiceInput): Prom
         }),
       );
     }
+  }
+
+  // New address (slug change or move): remember the old one, release the new one.
+  const saved = await findServiceOrThrow(id);
+  const newPath = await servicePathOf(saved);
+  if (newPath !== oldPath) {
+    await recordRedirect('service', oldPath, saved._id);
+    await releasePaths([newPath]);
   }
 
   return getAdminService(id);
@@ -487,8 +622,9 @@ export async function deleteService(id: string, force: boolean): Promise<{ delet
     { $set: { 'emergency.action': { type: 'contact', value: '', service: null } } },
   );
 
-  // 2. Delete the subtree.
+  // 2. Delete the subtree, and the old addresses that led to it.
   const result = await ServiceModel.deleteMany({ _id: { $in: subtree } });
+  await removeRedirectsTo(subtree);
   return { deleted: result.deletedCount, detachedOptions: impact.references.length || detached.modifiedCount };
 }
 

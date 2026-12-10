@@ -3,8 +3,9 @@ import {
   CONTENT_BLOCK_TYPES,
   CONTENT_ICONS,
   CONTENT_LIMITS as L,
-  CONTENT_PAGE_KEYS,
+  CONTENT_PAGE_KEY_PATTERN,
   CONTENT_SECTION_TYPES,
+  PAGE_LAYOUTS,
   CONTENT_TONES,
   CTA_TARGETS,
   INITIAL_LEGAL_VERSION,
@@ -84,7 +85,20 @@ const pageContentSchema = new Schema(
  */
 const contentPageSchema = new Schema(
   {
-    key: { type: String, enum: CONTENT_PAGE_KEYS, required: true, immutable: true },
+    /** Stable identifier: a system key (about, privacy, terms) or "page-<random>". Never changes. */
+    key: { type: String, required: true, immutable: true, maxlength: 60, match: CONTENT_PAGE_KEY_PATTERN },
+    /**
+     * Public address: the website shows the page at /<slug>. Editable from the Dashboard (with a
+     * confirmation); old addresses keep redirecting (modules/slugs). Set on every page by the
+     * start-up migration (system pages keep their original address: slug = key).
+     */
+    slug: { type: String, trim: true, lowercase: true, maxlength: 80, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
+    /** Which design draws the page (see PAGE_LAYOUTS). */
+    layout: { type: String, enum: PAGE_LAYOUTS, default: 'sections' },
+    /** Order in the Dashboard list and in the site / app menus (ascending). */
+    order: { type: Number, default: 0, min: 0 },
+    /** Listed in the website footer and the app menu (custom pages). */
+    showInMenu: { type: Boolean, default: false },
     draft: { type: pageContentSchema, required: true },
     draftRevision: { type: Number, required: true, default: 1, min: 1 },
     draftUpdatedAt: { type: Date, default: null },
@@ -102,6 +116,8 @@ const contentPageSchema = new Schema(
 );
 
 contentPageSchema.index({ key: 1 }, { unique: true, name: 'uniq_key' });
+// Partial: pages created before slugs existed have none until the start-up migration sets it.
+contentPageSchema.index({ slug: 1 }, { unique: true, name: 'uniq_slug', partialFilterExpression: { slug: { $type: 'string' } } });
 
 export type ContentPage = InferSchemaType<typeof contentPageSchema> & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
 export type PageContent = InferSchemaType<typeof pageContentSchema>;

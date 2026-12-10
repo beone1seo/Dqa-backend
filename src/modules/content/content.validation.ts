@@ -1,12 +1,14 @@
 import { z } from 'zod';
-import { imageUrl } from '../catalog/services.validation.js';
+import { imageUrl, slugSchema } from '../catalog/services.validation.js';
+import { RESERVED_PAGE_SLUGS, SLUG_PATTERN } from '../slugs/reserved-routes.js';
 import {
   CONTENT_ICONS,
   CONTENT_LIMITS as L,
-  CONTENT_PAGE_KEYS,
+  CONTENT_PAGE_KEY_PATTERN,
   CONTENT_TONES,
   CTA_TARGETS,
   LIST_STYLES,
+  PAGE_LAYOUTS,
 } from './content.constants.js';
 
 /**
@@ -164,8 +166,45 @@ export const pageContentSchema = z
 export type PageContentInput = z.infer<typeof pageContentSchema>;
 
 export const contentPageParamsSchema = z.strictObject({
-  key: z.enum(CONTENT_PAGE_KEYS, { error: 'الصفحة غير موجودة' }),
+  key: z.string({ error: 'الصفحة غير موجودة' }).max(60, 'الصفحة غير موجودة').regex(CONTENT_PAGE_KEY_PATTERN, 'الصفحة غير موجودة'),
 });
+
+export const contentPageSlugParamsSchema = z.strictObject({
+  slug: z.string({ error: 'الصفحة غير موجودة' }).max(80, 'الصفحة غير موجودة').regex(SLUG_PATTERN, 'الصفحة غير موجودة'),
+});
+
+/** Page address: a top-level slug that is not a fixed route of the website or the app. */
+const pageSlug = slugSchema(RESERVED_PAGE_SLUGS);
+
+/** POST /api/admin/pages: a new custom page (a draft: published from the editor). */
+export const createPageSchema = z.strictObject({
+  title: line(L.title, 'اسم الصفحة مطلوب'),
+  /** '' = generated ("page-xxxx"), editable later. */
+  slug: pageSlug.optional(),
+  layout: z.enum(PAGE_LAYOUTS, { error: 'اختر تصميم الصفحة' }),
+  showInMenu: z.boolean({ error: 'قيمة غير صالحة' }).optional(),
+});
+export type CreatePageInput = z.infer<typeof createPageSchema>;
+
+/** PATCH /api/admin/pages/:key/settings */
+export const pageSettingsSchema = z
+  .strictObject({
+    slug: pageSlug.refine((value) => value !== '', 'المعرّف مطلوب').optional(),
+    showInMenu: z.boolean({ error: 'قيمة غير صالحة' }).optional(),
+    /** Required (true) when `slug` changes the current address (409 SLUG_CHANGE_CONFIRMATION_REQUIRED otherwise). */
+    confirmSlugChange: z.boolean({ error: 'قيمة غير صالحة' }).optional(),
+  })
+  .refine((value) => value.slug !== undefined || value.showInMenu !== undefined, 'لا توجد بيانات لتحديثها');
+export type PageSettingsInput = z.infer<typeof pageSettingsSchema>;
+
+/** PUT /api/admin/pages/reorder */
+export const reorderPagesSchema = z.strictObject({
+  orderedKeys: z
+    .array(z.string().max(60).regex(CONTENT_PAGE_KEY_PATTERN, 'قيمة غير صالحة'))
+    .min(1, 'قائمة الترتيب فارغة')
+    .max(200),
+});
+export type ReorderPagesInput = z.infer<typeof reorderPagesSchema>;
 
 /** PUT /api/admin/pages/:key/draft */
 export const saveDraftSchema = z.strictObject({

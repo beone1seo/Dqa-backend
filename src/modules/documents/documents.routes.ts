@@ -106,7 +106,7 @@ import {
  *       - $ref: '#/components/parameters/ClientHeader'
  *     responses:
  *       200:
- *         description: '{ total, byCategory: { tax, legal, identity }, lastUploadedAt, limits: { maxFileBytes, maxDocuments, fileTypes } }'
+ *         description: '{ total, byCategory: { tax, legal, identity }, lastUploadedAt, totalBytes, limits: { maxFileBytes, maxDocuments, fileTypes }, uploadsAvailable }'
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  * /api/documents/{id}:

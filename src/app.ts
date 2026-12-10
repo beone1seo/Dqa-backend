@@ -10,6 +10,9 @@ import { notFoundMiddleware } from './middlewares/not-found.middleware.js';
 import { getRequestId, requestContext } from './middlewares/request-context.middleware.js';
 import { rejectOperatorInjection } from './middlewares/request-guard.middleware.js';
 import { apiRouter } from './routes/index.js';
+import { buildSitemap } from './modules/seo/sitemap.js';
+import { ApiError } from './utils/ApiError.js';
+import { asyncHandler } from './utils/asyncHandler.js';
 import { ApiResponse, type ErrorBody } from './utils/ApiResponse.js';
 import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./config/swagger.js";
@@ -30,7 +33,7 @@ export function createApp(): Express {
   // JSON bodies: 100 kB, except the Dashboard page drafts (a whole legal document per request).
   const jsonBody = express.json({ limit: '100kb' });
   const pageDraftBody = express.json({ limit: '1mb' });
-  app.use((req, res, next) => (/^\/api\/admin\/pages\/[a-z]+\/draft$/.test(req.path) ? pageDraftBody : jsonBody)(req, res, next));
+  app.use((req, res, next) => (/^\/api\/admin\/pages\/[a-z0-9-]+\/draft$/.test(req.path) ? pageDraftBody : jsonBody)(req, res, next));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use(cookieParser());
   app.use(rejectOperatorInjection);
@@ -114,6 +117,22 @@ export function createApp(): Express {
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Content-Security-Policy', "default-src 'none'");
       },
+    }),
+  );
+
+  // Dynamic sitemap of the public website (services, content pages, fixed pages), built from the
+  // live data. The website's robots.txt points crawlers here (Sitemap: <API origin>/sitemap.xml),
+  // because the website itself is a static build. No X-DQA-Client header: crawlers read it.
+  app.get(
+    '/sitemap.xml',
+    asyncHandler(async (_req, res) => {
+      const origin = env.siteUrl;
+      if (!origin) throw ApiError.serviceUnavailable('Website origin is not configured (SITE_URL / WEB_URL)', 'SITEMAP_UNAVAILABLE');
+      const xml = await buildSitemap(origin);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.send(xml);
     }),
   );
 

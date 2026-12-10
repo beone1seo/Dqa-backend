@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { createLogger, serializeError } from '../../utils/logger.js';
 import { UserModel } from '../users/user.model.js';
 import { CampaignModel, type Campaign } from './campaign.model.js';
+import { refreshLinkParams } from './destination-links.js';
 import { NotificationModel, toPublicNotification, type InboxPlatform } from './notification.model.js';
 import { isDuplicateKey, unreadCounts } from './notification.publisher.js';
 import { hasOpenStreams, publish } from './notification.realtime.js';
@@ -100,9 +101,10 @@ const plainParams = (params: unknown): Record<string, string> | undefined => {
 /** Deep link of an inbox entry: `params` is omitted when empty (never an explicit undefined). */
 type CampaignDeepLink = { screen: string; params?: Record<string, string> };
 
-const copyDestination = (stored: { screen: string; params?: unknown } | null | undefined): CampaignDeepLink | null => {
+/** The stored link, with service / page paths refreshed from their stable id at send time. */
+const copyDestination = async (stored: { screen: string; params?: unknown } | null | undefined): Promise<CampaignDeepLink | null> => {
   if (!stored) return null;
-  const params = plainParams(stored.params);
+  const params = await refreshLinkParams(stored.screen, plainParams(stored.params));
   return params ? { screen: stored.screen, params } : { screen: stored.screen };
 };
 
@@ -110,8 +112,8 @@ async function run(campaign: Campaign): Promise<void> {
   const id = campaign._id;
   const platforms = platformsOf(campaign.platform);
   const channels = platforms.map(channelOf);
-  const webDestination = copyDestination(campaign.webDestination);
-  const appDestination = copyDestination(campaign.appDestination);
+  const webDestination = await copyDestination(campaign.webDestination);
+  const appDestination = await copyDestination(campaign.appDestination);
   let cursor: Types.ObjectId | null = (campaign.progress?.cursor as Types.ObjectId | null | undefined) ?? null;
   log.info('Campaign sending', { campaign: id.toString() });
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { normalizeEmail } from '../auth/auth.rules.js';
-import { SLUG_PATTERN } from '../catalog/services.validation.js';
+import { objectId, SLUG_PATTERN } from '../catalog/services.validation.js';
 import { CAMPAIGN_AUDIENCES, CAMPAIGN_LIMITS, CAMPAIGN_PLATFORMS, CAMPAIGN_STATUSES } from './campaign.model.js';
 import { CAMPAIGN_DESTINATIONS } from './notification-destinations.js';
 
@@ -32,13 +32,20 @@ const servicePath = z
   }, 'مسار الخدمة غير صالح');
 
 /**
- * Where tapping the notification leads. Allow-listed screens only; a service by its slug path; an
+ * Where tapping the notification leads. Allow-listed screens only; a service by its id; a page by its key; an
  * external page by an https link. null = the notification itself in the inbox.
  */
 export const destinationSchema = z
   .discriminatedUnion('screen', [
-    z.strictObject({ screen: z.enum(CAMPAIGN_DESTINATIONS.filter((s) => s !== 'service' && s !== 'link') as [string, ...string[]]) }),
-    z.strictObject({ screen: z.literal('service'), path: servicePath }),
+    z.strictObject({ screen: z.enum(CAMPAIGN_DESTINATIONS.filter((s) => s !== 'service' && s !== 'page' && s !== 'link') as [string, ...string[]]) }),
+    // A service by its stable id (Dashboard); a slug path alone is still accepted from older clients.
+    z
+      .strictObject({ screen: z.literal('service'), serviceId: objectId.optional(), path: servicePath.optional() })
+      .refine((value) => Boolean(value.serviceId || value.path), { message: 'اختر الخدمة', path: ['serviceId'] }),
+    z.strictObject({
+      screen: z.literal('page'),
+      pageKey: z.string({ error: 'اختر الصفحة' }).max(60, 'اختر الصفحة').regex(SLUG_PATTERN, 'اختر الصفحة'),
+    }),
     z.strictObject({
       screen: z.literal('link'),
       url: z

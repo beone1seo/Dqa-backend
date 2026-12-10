@@ -1,4 +1,4 @@
-import type { ContentPageKey } from './content.constants.js';
+import type { SystemPageKey } from './content.constants.js';
 import type { PageContentInput } from './content.validation.js';
 
 /**
@@ -10,7 +10,7 @@ import type { PageContentInput } from './content.validation.js';
  *    (version 1.0, the one existing accounts accepted), moved from the website and mobile app.
  *  - من نحن: the approved design references (dqa_web_about_us_desktop_responsive / dqa_about_us).
  */
-export const INITIAL_CONTENT: Record<ContentPageKey, PageContentInput> = {
+export const INITIAL_CONTENT: Record<SystemPageKey, PageContentInput> = {
   "about": {
     "title": "من نحن",
     "heading": "دقة للحلول المالية والمراجعة",

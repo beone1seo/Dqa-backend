@@ -12,8 +12,10 @@ export type ServiceVisualType = (typeof SERVICE_VISUAL_TYPES)[number];
  *  - `ancestors` is the ordered list of parent ids from the root down to the direct parent
  *    (materialized path). It makes "the whole subtree of X" a single indexed query
  *    (`{ ancestors: X }`), which deletion, deactivation and moves rely on.
- *  - `slug` is the stable, URL-safe public identifier used by the website and app routes
- *    (/services/<slug>/<child-slug>/...). Unique across the catalogue.
+ *  - `slug` is the URL-safe public identifier used by the website and app routes
+ *    (/services/<slug>/<child-slug>/...). Unique across the catalogue. Admins may change it (after a
+ *    confirmation); the old address keeps working through the redirect table (modules/slugs).
+ *    Internal links (notifications, health check, review requests) use the id, never the slug.
  *  - `order` sorts siblings (ascending).
  *  - An inactive node hides itself and its whole subtree from the public API.
  */
@@ -50,6 +52,10 @@ const serviceSchema = new Schema(
     seoDescription: { type: String, trim: true, maxlength: 320, default: '' },
     /** Open Graph image for social previews; empty = header image, then card image. */
     ogImageUrl: { type: String, trim: true, maxlength: 500, default: '' },
+    /** Canonical URL of the service page ('' = the page's own address). */
+    canonicalUrl: { type: String, trim: true, maxlength: 500, default: '' },
+    /** false = noindex (kept out of search results and of the sitemap). Older documents: indexed. */
+    robotsIndex: { type: Boolean, default: true },
     /** Heading above the sub-services of the expanded card ("الخدمات الفرعية لتأسيس الشركات:"). */
     subServicesHeading: { type: String, trim: true, maxlength: 160, default: '' },
     /** Hero text of the sub-services screen (reference 17). */

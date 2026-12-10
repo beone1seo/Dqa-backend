@@ -177,7 +177,8 @@ describe('managed content pages', () => {
     assert.ok(terms.json!.data.page.sections.length > 0);
     assert.ok(terms.json!.data.page.sections.every((s: { type: string }) => s.type === 'content'));
 
-    assert.equal((await call('/api/pages/unknown')).status, 422);
+    assert.equal((await call('/api/pages/unknown')).status, 404);
+    assert.equal((await call('/api/pages/Not_A_Key')).status, 422);
     const versions = await call('/api/pages/legal/versions');
     assert.deepEqual(versions.json!.data.versions, { terms: '1.0', privacy: '1.0' });
   });

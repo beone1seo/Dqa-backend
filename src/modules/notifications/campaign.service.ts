@@ -4,6 +4,7 @@ import { UserModel } from '../users/user.model.js';
 import { CAMPAIGN_LIMITS, CampaignModel, type Campaign, type CampaignStatus } from './campaign.model.js';
 import type { CreateCampaignInput, DestinationInput, ListCampaignsQuery, SendCampaignInput, UpdateCampaignInput } from './campaign.validation.js';
 import { kickCampaignWorker } from './campaign.worker.js';
+import { pageLinkParams, serviceLinkParams } from './destination-links.js';
 import { isDuplicateKey } from './notification.publisher.js';
 import { env } from '../../config/env.js';
 
@@ -20,11 +21,16 @@ const iso = (value: Date | null | undefined) => (value ? new Date(value).toISOSt
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 type StoredDestination = { screen: string; params?: unknown } | null | undefined;
-type PublicDestination = { screen: string; path?: string; url?: string } | null;
+type PublicDestination = { screen: string; path?: string; serviceId?: string; pageKey?: string; url?: string } | null;
 
-function toStoredDestination(input: DestinationInput | undefined) {
+/** Input -> stored link. Services and pages are stored by their stable id / key (plus the current path). */
+async function toStoredDestination(input: DestinationInput | undefined) {
   if (!input) return null;
-  if (input.screen === 'service' && 'path' in input) return { screen: 'service', params: { path: input.path } };
+  if (input.screen === 'service') {
+    const value = input as { serviceId?: string; path?: string };
+    return { screen: 'service', params: await serviceLinkParams({ serviceId: value.serviceId, path: value.path }) };
+  }
+  if (input.screen === 'page' && 'pageKey' in input) return { screen: 'page', params: await pageLinkParams(input.pageKey) };
   if (input.screen === 'link' && 'url' in input) return { screen: 'link', params: { url: input.url } };
   return { screen: input.screen };
 }
@@ -35,6 +41,8 @@ function toPublicDestination(stored: StoredDestination): PublicDestination {
   return {
     screen: stored.screen,
     ...(typeof params.path === 'string' && { path: params.path }),
+    ...(typeof params.serviceId === 'string' && { serviceId: params.serviceId }),
+    ...(typeof params.key === 'string' && stored.screen === 'page' && { pageKey: params.key }),
     ...(typeof params.url === 'string' && { url: params.url }),
   };
 }
@@ -187,8 +195,8 @@ export async function createCampaign(input: CreateCampaignInput, adminId: string
     const created = await new CampaignModel({
       title: input.title,
       body: input.body,
-      webDestination: toStoredDestination(input.webDestination),
-      appDestination: toStoredDestination(input.appDestination),
+      webDestination: await toStoredDestination(input.webDestination),
+      appDestination: await toStoredDestination(input.appDestination),
       platform: input.platform,
       audience,
       status: 'draft',
@@ -212,8 +220,8 @@ export async function updateCampaign(id: string, input: UpdateCampaignInput): Pr
   const set: Record<string, unknown> = {};
   if (input.title !== undefined) set.title = input.title;
   if (input.body !== undefined) set.body = input.body;
-  if (input.webDestination !== undefined) set.webDestination = toStoredDestination(input.webDestination);
-  if (input.appDestination !== undefined) set.appDestination = toStoredDestination(input.appDestination);
+  if (input.webDestination !== undefined) set.webDestination = await toStoredDestination(input.webDestination);
+  if (input.appDestination !== undefined) set.appDestination = await toStoredDestination(input.appDestination);
   if (input.platform !== undefined) set.platform = input.platform;
   if (input.audience !== undefined) set.audience = await audienceOf(input.audience);
   // Conditional update: a campaign queued meanwhile is never changed.

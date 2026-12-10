@@ -19,7 +19,7 @@ import {
   type DocumentExtension,
   type PublicDocument,
 } from './document.model.js';
-import { assertStorageReady, detectDocumentType, fileNameExtension, openDocumentFile, removeDocumentFile, sanitizeFileName, storeDocumentFile } from './document-storage.js';
+import { assertStorageReady, storageProblem, detectDocumentType, fileNameExtension, openDocumentFile, removeDocumentFile, sanitizeFileName, storeDocumentFile } from './document-storage.js';
 import type { ListDocumentsQuery, UpdateDocumentInput, UploadDocumentFields } from './documents.validation.js';
 
 /**
@@ -138,6 +138,11 @@ export interface DocumentSummary {
   /** Bytes used by all the customer's files. */
   totalBytes: number;
   limits: { maxFileBytes: number; maxDocuments: number; fileTypes: string[] };
+  /**
+   * False while the server refuses uploads (private storage not safely configured, see
+   * storageProblem): the clients say so before a file is picked. Reading documents still works.
+   */
+  uploadsAvailable: boolean;
 }
 
 /** Counts from the database (not from a page of results). */
@@ -162,6 +167,7 @@ export async function getDocumentSummary(userId: string): Promise<DocumentSummar
       maxDocuments: MAX_DOCUMENTS_PER_USER,
       fileTypes: DOCUMENT_EXTENSIONS.map((e) => e.toUpperCase()),
     },
+    uploadsAvailable: storageProblem() === null,
   };
 }
 

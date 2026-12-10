@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { requireAdmin } from '../../middlewares/admin.middleware.js';
 import { adminReviewsRouter } from '../reviews/reviews.routes.js';
 import { adminPagesRouter } from '../content/content.routes.js';
+import { adminSlugsRouter } from '../slugs/slugs.routes.js';
+import { syncRedirectsAfterAdminWrites } from '../slugs/redirect-sync.js';
+import { adminPricingRouter } from '../pricing/pricing.routes.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
 import { requireClient, requireJson } from '../../middlewares/request-guard.middleware.js';
@@ -53,6 +56,7 @@ import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation
  *   GET    /services/:id
  *   PATCH  /services/:id                  any field, parentId moves the node (with its subtree)
  *   GET    /services/:id/impact           what deleting would remove / detach
+ *   POST   /services/:id/seo/restore-defaults   clear the custom SEO values (generated defaults apply)
  *   DELETE /services/:id?force=true       409 SERVICE_IN_USE without force when it has children or references
  *
  *   GET    /health-check                  settings + all questions + configuration warnings
@@ -81,7 +85,11 @@ import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation
  *
  *   GET    /seo/pages                       saved SEO settings of the website pages
  *   PUT    /seo/pages/:key                  save one page
- *   DELETE /seo/pages/:key                  back to the page's default metadata
+ *   POST   /seo/pages/:key/restore-defaults back to the page's original default metadata
+ *   DELETE /seo/pages/:key                  same, and removes a custom (SEO-only) page
+ *
+ *   GET    /slugs/check                     ?kind=service|page&slug=&exclude=  slug availability
+ *   GET    /redirects                       old addresses kept for compatibility
  */
 export const adminRouter = Router();
 adminRouter.use(requireClient, rl.admin.ip, requireAuth, requireAdmin);
@@ -96,6 +104,10 @@ adminRouter.use('/review-requests', adminReviewsRouter);
 
 adminRouter.use(requireJson);
 
+// Slug availability (live validation in the Dashboard forms) and the old-address table.
+adminRouter.use(adminSlugsRouter);
+// Any successful change of services or pages refreshes the website's server-side 301 rules.
+adminRouter.use(syncRedirectsAfterAdminWrites);
 adminRouter.get('/overview', asyncHandler(controller.overview));
 adminRouter.get('/icons', controller.icons);
 
@@ -105,6 +117,7 @@ adminRouter.put('/services/reorder', validateBody(reorderServicesSchema), asyncH
 adminRouter.get('/services/:id', byId, asyncHandler(controller.getService));
 adminRouter.patch('/services/:id', byId, validateBody(updateServiceSchema), asyncHandler(controller.updateService));
 adminRouter.get('/services/:id/impact', byId, asyncHandler(controller.serviceDeletionImpact));
+adminRouter.post('/services/:id/seo/restore-defaults', byId, asyncHandler(controller.restoreServiceSeoDefaults));
 adminRouter.delete('/services/:id', byId, validateQuery(deleteServiceQuerySchema), asyncHandler(controller.deleteService));
 
 adminRouter.get('/health-check', asyncHandler(controller.getHealthCheck));
@@ -425,7 +438,10 @@ adminRouter.post('/notifications/campaigns/:id/send', byId, validateBody(sendCam
 // Website SEO settings per page (the public website reads them from GET /api/seo/pages).
 // Managed content pages (من نحن, سياسة الخصوصية, الشروط والأحكام): drafts and publication.
 adminRouter.use('/pages', adminPagesRouter);
+// "إدارة الأسعار": pricing sections and items (public: GET /api/pricing).
+adminRouter.use('/pricing', adminPricingRouter);
 
 adminRouter.get('/seo/pages', asyncHandler(controller.listSeoPages));
 adminRouter.put('/seo/pages/:key', validateParams(seoKeyParamsSchema), validateBody(saveSeoPageSchema), asyncHandler(controller.saveSeoPage));
+adminRouter.post('/seo/pages/:key/restore-defaults', validateParams(seoKeyParamsSchema), asyncHandler(controller.restoreSeoDefaults));
 adminRouter.delete('/seo/pages/:key', validateParams(seoKeyParamsSchema), asyncHandler(controller.resetSeoPage));

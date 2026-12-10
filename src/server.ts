@@ -4,6 +4,9 @@ import { connectDatabase, disconnectDatabase, ensureIndexes } from './config/dat
 import { env } from './config/env.js';
 import { ensureInitialCatalogOnStartup } from './modules/catalog/catalog-seed.js';
 import { ensureContentPagesOnStartup } from './modules/content/content-seed.js';
+import { ensureSeoDefaultsOnStartup } from './modules/seo/seo-defaults.js';
+import { ensureInitialPricingOnStartup } from './modules/pricing/pricing-seed.js';
+import { startRedirectSync } from './modules/slugs/redirect-sync.js';
 import { checkDocumentStorage } from './modules/documents/document-storage.js';
 import { CustomerDocumentModel } from './modules/documents/document.model.js';
 import { kickCampaignWorker } from './modules/notifications/campaign.worker.js';
@@ -54,6 +57,12 @@ async function bootstrap(): Promise<void> {
   //     Existing content is never touched; a failure is logged and does not stop the API.
   await ensureInitialCatalogOnStartup();
   await ensureContentPagesOnStartup();
+  // Original SEO defaults of the built-in pages, stored once (restored by "عودة للوضع الافتراضي").
+  await ensureSeoDefaultsOnStartup();
+  // The original price list ("أسعارنا"), inserted once; then managed in "إدارة الأسعار".
+  await ensureInitialPricingOnStartup();
+  // Website .htaccess 301 rules (only when WEBSITE_HTACCESS_PATH is set); never blocks startup.
+  startRedirectSync();
 
   // 3. Report whether OTP emails can be delivered (does not block startup).
   void reportEmailConfiguration();

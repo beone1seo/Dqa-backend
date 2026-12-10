@@ -7,6 +7,8 @@ import { reviewsRouter } from '../modules/reviews/reviews.routes.js';
 import { notificationsRouter } from '../modules/notifications/notifications.routes.js';
 import { seoRouter } from '../modules/seo/seo.routes.js';
 import { pagesRouter } from '../modules/content/content.routes.js';
+import { redirectsRouter } from '../modules/slugs/slugs.routes.js';
+import { pricingRouter } from '../modules/pricing/pricing.routes.js';
 
 /**
  * Central API router, mounted at /api.
@@ -26,6 +28,10 @@ apiRouter.use('/review-requests', reviewsRouter);
 apiRouter.use('/seo', seoRouter);
 // Published content pages: من نحن, سياسة الخصوصية, الشروط والأحكام (GET /api/pages/:key).
 apiRouter.use('/pages', pagesRouter);
+// Old addresses after a slug change (GET /api/redirects/resolve?path=...).
+apiRouter.use('/redirects', redirectsRouter);
+// "أسعارنا": price list managed in the Dashboard (GET /api/pricing).
+apiRouter.use('/pricing', pricingRouter);
 // Admin Dashboard (role admin only).
 apiRouter.use('/admin', adminRouter);
 // Public services catalogue and quick health check (GET /api/services, GET /api/health-check).
