@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { OBJECT_ID_PATTERN } from '../notifications/notifications.validation.js';
-import { DOCUMENT_CATEGORIES, DOCUMENT_NAME_MAX, DOCUMENT_NOTES_MAX } from './document.model.js';
+import { DOCUMENT_CATEGORIES, DOCUMENT_NAME_MAX, DOCUMENT_NOTES_MAX, DOCUMENT_TYPES } from './document.model.js';
 
 /**
  * Request schemas of the document endpoints. Every schema is strict (allow-listed fields only):
@@ -18,6 +18,9 @@ const name = z
 
 const category = z.enum(DOCUMENT_CATEGORIES, { error: 'اختر نوع المستند' });
 
+/** Optional document type (السجل التجاري، البطاقة الضريبية، نموذج 19، آخر ميزانية...). */
+const docType = z.enum(DOCUMENT_TYPES, { error: 'نوع المستند غير صالح' });
+
 const notes = z
   .string({ error: 'قيمة غير صالحة' })
   .trim()
@@ -28,6 +31,7 @@ export const uploadDocumentFieldsSchema = z.strictObject({
   name,
   category,
   notes: notes.optional(),
+  docType: docType.optional(),
 });
 
 /** PATCH /api/documents/:id: rename, recategorize, edit notes (null or '' clears them). */
@@ -36,6 +40,7 @@ export const updateDocumentSchema = z
     name: name.optional(),
     category: category.optional(),
     notes: notes.nullable().optional(),
+    docType: docType.nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'لا توجد بيانات للتحديث');
 
@@ -47,6 +52,8 @@ const page = z.coerce.number().int().min(1).max(100_000).default(1);
 
 export const listDocumentsQuerySchema = z.strictObject({
   category: category.optional(),
+  /** Part of the document name (plain text, case-insensitive). */
+  search: z.string().trim().max(80, 'نص البحث طويل جداً').optional(),
   page,
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

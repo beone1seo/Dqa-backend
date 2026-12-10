@@ -148,10 +148,10 @@ export async function deliverMessages(items: { target: PushTarget; message: Push
 }
 
 /** Sends a notification to every destination of the audience. Returns the number accepted by the push services. */
-export async function sendPush(audience: PushAudience, message: PushMessage): Promise<{ web: number; expo: number }> {
+export async function sendPush(audience: PushAudience, message: PushMessage, channels: { web: boolean; expo: boolean } = { web: true, expo: true }): Promise<{ web: number; expo: number }> {
   const [webTargets, expoTargets] = await Promise.all([
-    PushSubscriptionModel.find(audienceFilter(audience, 'web')).lean(),
-    PushSubscriptionModel.find(audienceFilter(audience, 'expo')).lean(),
+    channels.web ? PushSubscriptionModel.find(audienceFilter(audience, 'web')).lean() : [],
+    channels.expo ? PushSubscriptionModel.find(audienceFilter(audience, 'expo')).lean() : [],
   ]);
   const targets = [...webTargets, ...expoTargets] as unknown as PushTarget[];
   const outcomes = await deliverMessages(targets.map((target) => ({ target, message })));

@@ -4,7 +4,7 @@ import { UserModel } from '../users/user.model.js';
 import { NotificationModel, toPublicNotification, visibleOn, type InboxPlatform } from './notification.model.js';
 import { publish, type UnreadCounts } from './notification.realtime.js';
 import { sendPush, type PushMessage } from './notification.sender.js';
-import { notificationContent, type AccountNotificationType } from './notification.templates.js';
+import { notificationContent, type AccountNotificationType, type ReviewTemplateContext } from './notification.templates.js';
 
 const log = createLogger('notifications');
 
@@ -18,6 +18,8 @@ export interface NotificationEvent {
   eventKey: string;
   platform?: 'web' | 'mobile';
   at?: Date;
+  /** Review request notifications: the request and the audience (customer or admin). */
+  review?: ReviewTemplateContext;
 }
 
 export type PublishResult = { status: 'created'; id: string; push: 'sent' | 'skipped' | 'failed' } | { status: 'duplicate' };
@@ -52,7 +54,7 @@ async function pushAllowed(userId: Types.ObjectId): Promise<boolean> {
 export async function createAndDeliver(event: NotificationEvent): Promise<PublishResult> {
   const user = new Types.ObjectId(event.userId.toString());
   const at = event.at ?? new Date();
-  const content = notificationContent(event.type, { at, ...(event.platform && { platform: event.platform }) });
+  const content = notificationContent(event.type, { at, ...(event.platform && { platform: event.platform }), ...(event.review && { review: event.review }) });
   const id = new Types.ObjectId();
 
   try {
@@ -63,7 +65,11 @@ export async function createAndDeliver(event: NotificationEvent): Promise<Publis
       category: content.category,
       title: content.title,
       body: content.body,
-      destination: { screen: content.destination, ...(content.destination === 'notifications' && { params: { id: id.toString() } }) },
+      destination: {
+        screen: content.destination,
+        ...(content.destination === 'notifications' ? { params: { id: id.toString() } } : content.params ? { params: content.params } : {}),
+      },
+      ...(content.platforms && { platforms: content.platforms }),
       ...(event.platform && { context: { platform: event.platform } }),
       eventKey: event.eventKey,
     });
@@ -95,7 +101,9 @@ export async function createAndDeliver(event: NotificationEvent): Promise<Publis
     data: { notificationId: id.toString(), destination: content.destination },
   };
   try {
-    const { web, expo } = await sendPush({ user }, message);
+    // A notification shown only in one inbox is pushed only to that platform's devices.
+    const channels = content.platforms ? { web: content.platforms.includes('web'), expo: content.platforms.includes('mobile') } : undefined;
+    const { web, expo } = await sendPush({ user }, message, channels);
     const status = web + expo > 0 ? 'sent' : 'skipped';
     await NotificationModel.updateOne(
       { _id: id },

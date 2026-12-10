@@ -102,6 +102,8 @@ const swaggerOptions: swaggerJsdoc.Options = {
       { name: 'SEO', description: 'Public SEO settings of the website pages' },
       { name: 'Documents', description: "The signed-in customer's own documents (strictly isolated per account)" },
       { name: 'Admin - Documents', description: 'Customers and their documents, read-only (role admin only)' },
+      { name: 'Review Requests', description: "The signed-in customer's document review requests, quotations and DQA files (strictly isolated per account)" },
+      { name: 'Admin - Review Requests', description: 'Review request queue, status workflow, messages, internal notes, quotations and files (role admin only)' },
       { name: 'Admin - Notification campaigns', description: 'Admin announcements to website / app users (role admin only)' },
       { name: 'Admin - SEO', description: 'Website SEO settings per page (role admin only)' },
     ],

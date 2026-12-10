@@ -1,10 +1,26 @@
 import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
 import { NOTIFICATION_DESTINATIONS } from './notification-destinations.js';
 
-export const NOTIFICATION_TYPES = ['account_created', 'password_reset', 'password_changed', 'new_login', 'campaign'] as const;
+/** Review request events (modules/reviews). */
+export const REVIEW_NOTIFICATION_TYPES = [
+  'review_request_submitted',
+  'review_request_under_review',
+  'review_request_info_required',
+  'review_request_reviewed',
+  'review_request_offer_sent',
+  'review_request_message',
+  'review_request_completed',
+  'review_request_customer_replied',
+  'review_request_offer_accepted',
+  'review_request_offer_rejected',
+  'review_request_deliverable_added',
+] as const;
+export type ReviewNotificationType = (typeof REVIEW_NOTIFICATION_TYPES)[number];
+
+export const NOTIFICATION_TYPES = ['account_created', 'password_reset', 'password_changed', 'new_login', 'campaign', ...REVIEW_NOTIFICATION_TYPES] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
-export const NOTIFICATION_CATEGORIES = ['account', 'security', 'announcement'] as const;
+export const NOTIFICATION_CATEGORIES = ['account', 'security', 'announcement', 'review'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 /** Platform an event came from, shown to the user as safe context ("from the website"). */

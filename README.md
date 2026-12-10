@@ -35,6 +35,7 @@ Health check: `GET http://localhost:5000/health` reports the service and databas
 | `npm test`          | API contract tests (no database, no emails sent)   |
 | `npm run admin:create` | Create the first admin (or `--promote <email>` / `--demote <email>` an existing account). Prompts for the data, or reads `ADMIN_EMAIL`, `ADMIN_PHONE`, `ADMIN_FIRST_NAME`, `ADMIN_SECOND_NAME`, `ADMIN_THIRD_NAME`, `ADMIN_PASSWORD` from the environment. In production (compiled): `node dist/scripts/create-admin.js` |
 | `npm run seed:catalog` | Not needed normally: the server imports the original 6 services (with all sub-services) and the health-check question automatically at start-up, once per database and only into **empty** collections (marker in `catalog_meta`; existing content is never changed). This command runs the same logic manually. Production: `node dist/scripts/seed-catalog.js` |
+| `npm run documents:storage -- verify` | Checks that every customer document record has its file in `DOCUMENTS_DIR` (size and SHA-256). `migrate --from <old folder> [--apply]` copies files from an old folder with verification; never deletes anything. Production: `node dist/scripts/documents-storage.js verify` |
 
 ## Environment variables
 
@@ -113,14 +114,66 @@ answers 404 `DOCUMENT_NOT_FOUND` exactly like a missing one. The owner is never 
 and cannot be changed.
 
 - `GET /` (`category`, `page`, `limit`), `GET /summary` (total, per category, last upload, limits),
-  `GET /:id`, `PATCH /:id` (`name`, `category`, `notes`), `DELETE /:id` (record and file)
+  `GET /:id`, `PATCH /:id` (`name`, `category`, `notes`, `docType`), `DELETE /:id` (record and file)
 - `POST /` multipart: `file` (PDF / JPG / PNG, type checked from the content, ≤ `DOCUMENT_MAX_MB`)
-  plus `name`, `category` (`tax`, `legal`, `identity`) and optional `notes`
+  plus `name`, `category` (`tax`, `legal`, `identity`) and optional `notes` and `docType`
+  (`commercial_register`, `tax_card`, `form_19`, `financial_statements`, `notice`, `other`)
+- Each document also carries `requests` (review requests it is attached to) and `locked`. A document
+  attached to a review request cannot be deleted (409 `DOCUMENT_LOCKED`); renaming and notes stay allowed.
+  The same document can be attached to several requests without copying the file.
 - `GET /:id/file?disposition=inline|attachment`: authenticated file stream (`Cache-Control: no-store`)
 
 Files are stored under `DOCUMENTS_DIR` with server-generated names (`<userId>/<random>.<ext>`), never
 in MongoDB and never under the public `/uploads`. MongoDB 5.0+ is required (per-customer counts use
 `$lookup` with `localField` and a pipeline).
+
+**Review requests – `/api/review-requests`** (signed-in customers; strictly per account, another
+customer's request answers 404). A customer submits one or more of their own documents (uploaded first
+with `POST /api/documents`) for review by DQA, optionally for a catalogue service, with a profile
+snapshot (the account is not modified) and a contact preference. Submission is idempotent per
+`clientKey`. Request numbers are `DQA-<year>-<00001>` from an atomic counter.
+
+- `GET /`, `GET /summary`, `GET /profile-defaults`, `GET /files`, `POST /`, `GET /:id`
+- `POST /:id/documents`, `POST /:id/messages` (answering `info_required` moves it back to `submitted`)
+- `POST /:id/offers/:offerId/accept`, `POST /:id/offers/:offerId/reject` (only the customer decides)
+- `GET /:id/files/:fileId`: DQA files the admins made available (private stream, `no-store`)
+
+Statuses: `submitted → under_review → info_required / reviewed → offer_sent → accepted / rejected →
+completed`. Admin transitions are enforced on the server (`src/modules/reviews/review.constants.ts`);
+`offer_sent` is reached only by sending a quotation, `accepted` / `rejected` only by the
+customer, and accepting never completes the request. Every change is written to an append-only audit
+trail (`review_request_events`).
+
+**Admin – `/api/admin/review-requests`**: queue with search / filters / sort / counters, details,
+status changes, assignment, customer messages, internal notes (never returned to customers),
+versioned quotations (custom price per request; previous versions kept) and DQA files (review
+reports, deliverables, quotation PDFs; stored privately like customer documents and hidden from the
+customer until made available). Customers are notified in the inbox first and by push second, after
+the change is saved; a push failure never fails the request. General document uploads send no review
+notification.
+
+### Document storage (permanent)
+
+Files live only on the API server, in `DOCUMENTS_DIR` (the database keeps metadata only). Clients
+never keep the permanent copy: the app and the dashboard only receive a file when someone opens or
+downloads it.
+
+- **Production requires** `DOCUMENTS_DIR` = an absolute path to a persistent folder **outside the
+  deployed app folder** (a deployment replaces that folder) and outside any public web root. While it
+  is unset, relative, or inside the app folder, uploads are refused with 503
+  `DOCUMENT_STORAGE_UNAVAILABLE`; existing documents stay readable.
+- Every file is written exclusively (`wx`, mode 600, folders 700) and flushed to disk before its
+  record is saved; a failed record removes the file, a failed file write saves no record.
+- At startup the API proves read/write access with a probe file and keeps a marker file
+  (`.dqa-document-store`) in the folder. If the marker is missing while the database already holds
+  documents, it logs an error: the folder was replaced or emptied, or `DOCUMENTS_DIR` changed.
+- Maintenance (never deletes anything; prints counts and document ids only):
+  - `node dist/scripts/documents-storage.js verify`: every record has its file, same size and SHA-256
+  - `node dist/scripts/documents-storage.js migrate --from <old folder>`: dry run, then add
+    `--apply` to copy (verified copy, never overwrites, old folder untouched)
+  - development: `npm run documents:storage -- verify`
+- Backups: include `DOCUMENTS_DIR` in the server backups together with the database; a database
+  restore without the matching files (or the reverse) leaves documents that cannot be opened.
 
 **Admin – `/api/admin`** (signed-in **and** `role: "admin"`, checked against the database on every
 request; others get 403 `ADMIN_REQUIRED`). Admins are only created by `npm run admin:create`;
@@ -200,8 +253,9 @@ Target: `https://api.dqaaccounting.com`, serving the website at `https://dqaacco
 
 Production environment (set in the hosting panel, never committed):
 `NODE_ENV=production`, `MONGO_URI`, `WEB_URL=https://dqaaccounting.com`, `JWT_ACCESS_SECRET`,
-`OTP_HASH_SECRET`, the `SMTP_*` / `EMAIL_FROM` variables, `DOCUMENTS_DIR` (a persistent folder
-outside the app directory, for customer documents) and optionally the `VAPID_*` keys.
+`OTP_HASH_SECRET`, the `SMTP_*` / `EMAIL_FROM` variables, `DOCUMENTS_DIR` (absolute path of a persistent
+folder outside the app directory, for customer documents; see "Document storage") and optionally
+the `VAPID_*` keys.
 Leave `EMAIL_DEV_OUTBOX_DIR` unset. `PORT` is usually provided by the host.
 
 - **Cookies**: the website and the API share the site `dqaaccounting.com`, so the default

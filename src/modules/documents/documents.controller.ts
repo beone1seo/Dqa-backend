@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import type { ReadStream } from 'node:fs';
 import { getAuth } from '../../middlewares/auth.middleware.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
 import { createLogger, serializeError } from '../../utils/logger.js';
@@ -11,8 +12,15 @@ const log = createLogger('documents');
 const idParam = (res: Response) => (res.locals.params as { id: string }).id;
 const userId = (res: Response) => getAuth(res).userId;
 
+/** A private file ready to stream (customer document or DQA request file). */
+export interface SendableFile {
+  document: { id: string; name: string; extension: string; mimeType: string };
+  stream: ReadStream;
+  size: number;
+}
+
 /** Streams an opened document. Private, never cached, never sniffed or executed by the browser. */
-export async function sendDocument(res: Response, opened: documents.OpenedDocument, disposition: 'inline' | 'attachment'): Promise<void> {
+export async function sendDocument(res: Response, opened: SendableFile, disposition: 'inline' | 'attachment'): Promise<void> {
   const { document, stream, size } = opened;
   const fileName = `${sanitizeFileName(document.name, 'document').replace(/\.(pdf|jpe?g|png)$/i, '')}.${document.extension}`;
   res.status(200);

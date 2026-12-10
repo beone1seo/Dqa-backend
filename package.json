@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test \"test/**/*.test.ts\"",
     "admin:create": "tsx src/scripts/create-admin.ts",
-    "seed:catalog": "tsx src/scripts/seed-catalog.ts"
+    "seed:catalog": "tsx src/scripts/seed-catalog.ts",
+    "documents:storage": "tsx src/scripts/documents-storage.ts"
   },
   "keywords": [],
   "author": "",

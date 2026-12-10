@@ -12,6 +12,8 @@ import type { CreateServiceInput, ReorderServicesInput, UpdateServiceInput } fro
 
 /** One node of the public service tree. Clients address nodes by their slug path. */
 export interface PublicServiceNode {
+  /** Stable id (e.g. the serviceId of a review request made from this service page). */
+  id: string;
   slug: string;
   title: string;
   listTitle: string;
@@ -129,6 +131,7 @@ export async function getPublicServiceTree(options: { includeSeo: boolean }): Pr
         const category = node.category || inherited.category;
         const bookingAction = node.bookingAction || inherited.bookingAction;
         return {
+          id: node._id.toString(),
           slug: node.slug,
           title: node.title,
           listTitle: node.listTitle ?? '',

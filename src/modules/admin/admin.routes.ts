@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAdmin } from '../../middlewares/admin.middleware.js';
+import { adminReviewsRouter } from '../reviews/reviews.routes.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
 import { requireClient, requireJson } from '../../middlewares/request-guard.middleware.js';
@@ -88,6 +89,9 @@ const byId = validateParams(idParamsSchema);
 
 // Multipart upload: registered before the JSON-only guard.
 adminRouter.post('/uploads/image', rl.adminUploads.ip, parseImageUpload, asyncHandler(uploadServiceImage));
+
+// Review requests (multipart file uploads inside; the sub-router applies its own JSON guard).
+adminRouter.use('/review-requests', adminReviewsRouter);
 
 adminRouter.use(requireJson);
 

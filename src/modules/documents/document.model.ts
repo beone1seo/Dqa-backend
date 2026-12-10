@@ -10,6 +10,22 @@ export const DOCUMENT_CATEGORY_LABELS: Record<DocumentCategory, string> = {
   identity: 'هوية وتأسيس',
 };
 
+/**
+ * Optional document type: the documents the requirements PDF (p.24) asks customers to attach for
+ * the free review, plus notices and a generic value. Optional, so existing records stay valid.
+ */
+export const DOCUMENT_TYPES = ['commercial_register', 'tax_card', 'form_19', 'financial_statements', 'notice', 'other'] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+
+export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
+  commercial_register: 'السجل التجاري',
+  tax_card: 'البطاقة الضريبية',
+  form_19: 'نموذج 19',
+  financial_statements: 'آخر ميزانية / قوائم مالية',
+  notice: 'إخطار أو مطالبة',
+  other: 'مستند آخر',
+};
+
 /** Accepted file types, keyed by the extension the file is stored with (detected from its content). */
 export const DOCUMENT_FILE_TYPES = {
   pdf: 'application/pdf',
@@ -38,6 +54,7 @@ const customerDocumentSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: DOCUMENT_NAME_MAX },
     category: { type: String, enum: DOCUMENT_CATEGORIES, required: true },
     notes: { type: String, trim: true, maxlength: DOCUMENT_NOTES_MAX, default: undefined },
+    docType: { type: String, enum: DOCUMENT_TYPES, default: undefined },
 
     /** Client file name, sanitized (no path); for display only, never used as a storage path. */
     originalName: { type: String, required: true, maxlength: 255, immutable: true },
@@ -72,6 +89,10 @@ export interface PublicDocument {
   category: DocumentCategory;
   categoryLabel: string;
   notes: string | null;
+  docType: DocumentType | null;
+  docTypeLabel: string | null;
+  /** Always 'customer' (files from DQA are review-request files, see modules/reviews). */
+  origin: 'customer';
   originalName: string;
   /** Upper-case extension for display (PDF, JPG, PNG). */
   fileType: string;
@@ -82,7 +103,7 @@ export interface PublicDocument {
   updatedAt: string;
 }
 
-type DocumentFields = Pick<CustomerDocument, '_id' | 'name' | 'category' | 'notes' | 'originalName' | 'extension' | 'mimeType' | 'size' | 'createdAt' | 'updatedAt'>;
+type DocumentFields = Pick<CustomerDocument, '_id' | 'name' | 'category' | 'notes' | 'docType' | 'originalName' | 'extension' | 'mimeType' | 'size' | 'createdAt' | 'updatedAt'>;
 
 export function toPublicDocument(doc: DocumentFields): PublicDocument {
   const category = doc.category as DocumentCategory;
@@ -92,6 +113,9 @@ export function toPublicDocument(doc: DocumentFields): PublicDocument {
     category,
     categoryLabel: DOCUMENT_CATEGORY_LABELS[category],
     notes: doc.notes ?? null,
+    docType: (doc.docType as DocumentType | undefined) ?? null,
+    docTypeLabel: doc.docType ? DOCUMENT_TYPE_LABELS[doc.docType as DocumentType] : null,
+    origin: 'customer',
     originalName: doc.originalName,
     fileType: doc.extension.toUpperCase(),
     extension: doc.extension as DocumentExtension,
@@ -107,6 +131,7 @@ export const PUBLIC_DOCUMENT_FIELDS = {
   name: 1,
   category: 1,
   notes: 1,
+  docType: 1,
   originalName: 1,
   extension: 1,
   mimeType: 1,

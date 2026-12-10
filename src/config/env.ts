@@ -68,8 +68,9 @@ const envSchema = z
     // Admin uploads (service images). Optional: defaults to ./uploads next to the running app.
     UPLOADS_DIR: optionalString,
 
-    // Customer documents (private files, never served statically). Optional: defaults to
-    // ./private-documents next to the running app; in production point it at a persistent disk.
+    // Customer documents (private files, never served statically). Defaults to ./private-documents
+    // next to the running app (development only): in production it must be an absolute path to a
+    // persistent folder OUTSIDE the deployed app folder, or uploads are refused (see env.documents).
     DOCUMENTS_DIR: optionalString,
     /** Largest accepted customer document, in megabytes. */
     DOCUMENT_MAX_MB: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(1).max(50).default(10)),
@@ -121,6 +122,10 @@ const envSchema = z
     if (fromUploads === '' || (!fromUploads.startsWith('..') && !path.isAbsolute(fromUploads))) {
       ctx.addIssue({ code: 'custom', path: ['DOCUMENTS_DIR'], message: 'must not be UPLOADS_DIR or inside it (UPLOADS_DIR is served publicly at /uploads)' });
     }
+    // A relative path depends on the folder the process is started from: ambiguous in production.
+    if (production && value.DOCUMENTS_DIR && !path.isAbsolute(value.DOCUMENTS_DIR)) {
+      ctx.addIssue({ code: 'custom', path: ['DOCUMENTS_DIR'], message: 'must be an absolute path in production (a persistent folder outside the app folder)' });
+    }
     const secure = value.COOKIE_SECURE ?? value.NODE_ENV === 'production';
     if (value.COOKIE_SAMESITE === 'none' && !secure) {
       ctx.addIssue({ code: 'custom', path: ['COOKIE_SAMESITE'], message: '"none" requires COOKIE_SECURE=true' });
@@ -139,6 +144,13 @@ if (!parsed.success) {
 
 const raw = parsed.data;
 const isProduction = raw.NODE_ENV === 'production';
+const documentsDir = path.resolve(raw.DOCUMENTS_DIR ?? 'private-documents');
+
+/** True when `target` is `folder` itself or somewhere inside it. */
+function isInside(target: string, folder: string): boolean {
+  const relative = path.relative(path.resolve(folder), target);
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
 
 export const env = Object.freeze({
   nodeEnv: raw.NODE_ENV,
@@ -155,9 +167,14 @@ export const env = Object.freeze({
   /** Customer documents: private storage, only streamed by the authenticated document endpoints. */
   documents: Object.freeze({
     /** Absolute folder (outside the public uploads folder, see validation above). Never sent to clients. */
-    dir: path.resolve(raw.DOCUMENTS_DIR ?? 'private-documents'),
+    dir: documentsDir,
     /** False when DOCUMENTS_DIR is not set: files then live next to the app (lost on redeploys on most hosts). */
     dirConfigured: Boolean(raw.DOCUMENTS_DIR),
+    /**
+     * True when the folder is the app folder or inside it (the folder a deployment replaces, e.g.
+     * ./private-documents). The app folder is the one the server is started from (npm start).
+     */
+    insideAppDir: isInside(documentsDir, process.cwd()),
     maxFileBytes: raw.DOCUMENT_MAX_MB * 1024 * 1024,
   }),
 

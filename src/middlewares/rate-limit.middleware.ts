@@ -83,4 +83,8 @@ export const rateLimiters = {
   documentUploads: { ip: limiter('document-uploads-ip', 60 * MINUTE, 60 * scale) },
   /** Document file streams (view / download), customers and admins. */
   documentFiles: { ip: limiter('document-files-ip', 15 * MINUTE, 300 * scale) },
+  /** Review requests: reading (list, details, summary). */
+  reviews: { ip: limiter('reviews-ip', 15 * MINUTE, 600 * scale) },
+  /** Review requests: creating, replying, adding documents, deciding on quotations. */
+  reviewWrites: { ip: limiter('review-writes-ip', 60 * MINUTE, 60 * scale) },
 };

@@ -204,6 +204,22 @@ describe('customer documents', () => {
     assert.equal(summary.json!.data.byCategory.tax, 1);
   });
 
+  it('searches by name as plain text (owner scoped) and reports the bytes used', async () => {
+    const summary = await call('/api/documents/summary', { as: alice.session });
+    assert.equal(summary.json!.data.totalBytes, PDF.length);
+    const found = await call(`/api/documents?search=${encodeURIComponent('الضريبية')}`, { as: alice.session });
+    assert.equal(found.json!.data.total, 1);
+    // Regular-expression characters are matched literally, not interpreted.
+    assert.equal((await call('/api/documents?search=.*', { as: alice.session })).json!.data.total, 0);
+    assert.equal((await call(`/api/documents?search=${encodeURIComponent('الضريبية')}`, { as: bob.session })).json!.data.total, 0);
+  });
+
+  it('the website client (X-DQA-Client: web) cannot delete another customer document either', async () => {
+    const res = await fetch(`${baseUrl}/api/documents/${aliceDocId}`, { method: 'DELETE', headers: { 'X-DQA-Client': 'web', Authorization: `Bearer ${bob.session!.token}` } });
+    assert.equal(res.status, 404);
+    assert.ok(await CustomerDocumentModel.exists({ _id: aliceDocId }));
+  });
+
   it('the owner cannot be set on upload or changed on update', async () => {
     const withOwner = await call('/api/documents', {
       as: alice.session,

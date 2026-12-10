@@ -1,0 +1,138 @@
+import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
+import {
+  ACCOUNTING_STATUSES,
+  COMPANY_ROLES,
+  CONTACT_PREFERENCES,
+  LEGAL_ENTITIES,
+  OFFER_STATUSES,
+  REVIEW_DESCRIPTION_MAX,
+  REVIEW_MAX_DOCUMENTS,
+  REVIEW_STATUSES,
+  TRANSACTION_VOLUMES,
+} from './review.constants.js';
+
+/**
+ * A customer's review request.
+ *
+ * Ownership: `owner` is the signed-in user's id from the verified session, immutable. Every customer
+ * query is scoped by it, so another customer's request behaves like one that does not exist.
+ *
+ * Attached documents are references to the customer's own documents (`customer_documents`), kept
+ * in this document (`documents[]`): one atomic write creates the request with all its attachments
+ * (no partial request without documents), a document can be attached to several requests without
+ * copying its file, and "is this document used by a request?" is one indexed query (document
+ * locking). Attachments are never removed, so the request history stays intact.
+ *
+ * `profile` is a snapshot of the customer details at submission (PDF p.23-24 "من أنتم"), kept for
+ * historical accuracy; the account itself is not changed. `service` is a snapshot of the chosen
+ * catalogue node (id + title + path at submission time).
+ */
+
+const attachmentSchema = new Schema(
+  {
+    document: { type: Schema.Types.ObjectId, ref: 'CustomerDocument', required: true },
+    /** Customer note about this document, for this request. */
+    note: { type: String, trim: true, maxlength: 500, default: undefined },
+    /** 'initial' = sent with the request, 'additional' = added later (e.g. answering an information request). */
+    stage: { type: String, enum: ['initial', 'additional'], required: true },
+    addedAt: { type: Date, required: true },
+  },
+  { _id: false, strict: 'throw' },
+);
+
+const profileSchema = new Schema(
+  {
+    fullName: { type: String, required: true, trim: true, maxlength: 120 },
+    companyRole: { type: String, enum: COMPANY_ROLES, required: true },
+    phone: { type: String, required: true, trim: true, maxlength: 20 },
+    governorate: { type: String, required: true, trim: true, maxlength: 60 },
+    area: { type: String, trim: true, maxlength: 80, default: undefined },
+    companyName: { type: String, trim: true, maxlength: 120, default: undefined },
+    businessActivity: { type: String, trim: true, maxlength: 160, default: undefined },
+    taxOffice: { type: String, trim: true, maxlength: 120, default: undefined },
+    legalEntity: { type: String, enum: LEGAL_ENTITIES, default: undefined },
+    transactionVolume: { type: String, enum: TRANSACTION_VOLUMES, default: undefined },
+    accountingStatus: { type: String, enum: ACCOUNTING_STATUSES, default: undefined },
+  },
+  { _id: false, strict: 'throw' },
+);
+
+const reviewRequestSchema = new Schema(
+  {
+    /** Human reference shown to customers and admins, e.g. "DQA-2026-00042". */
+    number: { type: String, required: true, immutable: true },
+    owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
+    /** Client-generated id of the submission: a retried / double-clicked submit returns the same request. */
+    clientKey: { type: String, required: true, immutable: true, maxlength: 64 },
+
+    service: {
+      type: new Schema(
+        {
+          id: { type: Schema.Types.ObjectId, ref: 'Service', required: true },
+          title: { type: String, required: true, maxlength: 200 },
+          /** Slug path ("company-formation/new-company") for deep links. */
+          path: { type: String, required: true, maxlength: 400 },
+        },
+        { _id: false, strict: 'throw' },
+      ),
+      default: undefined,
+      immutable: true,
+    },
+    description: { type: String, trim: true, maxlength: REVIEW_DESCRIPTION_MAX, default: '' },
+    /** Date a tax / insurance notice was received (30-day appeal windows in the PDF). */
+    noticeReceivedAt: { type: Date, default: undefined },
+    contactPreference: { type: String, enum: CONTACT_PREFERENCES, required: true },
+    profile: { type: profileSchema, required: true },
+
+    documents: { type: [attachmentSchema], default: [], validate: [(v: unknown[]) => v.length <= REVIEW_MAX_DOCUMENTS, 'Too many documents'] },
+
+    status: { type: String, enum: REVIEW_STATUSES, required: true, default: 'submitted' },
+    statusChangedAt: { type: Date, required: true },
+    submittedAt: { type: Date, required: true, immutable: true },
+    completedAt: { type: Date, default: undefined },
+    lastCustomerActivityAt: { type: Date, required: true },
+    lastAdminActivityAt: { type: Date, default: undefined },
+
+    /** Latest quotation (all versions live in review_request_offers). */
+    currentOffer: {
+      type: new Schema(
+        {
+          id: { type: Schema.Types.ObjectId, ref: 'ReviewRequestOffer', required: true },
+          version: { type: Number, required: true, min: 1 },
+          status: { type: String, enum: OFFER_STATUSES, required: true },
+        },
+        { _id: false, strict: 'throw' },
+      ),
+      default: undefined,
+    },
+    /** Admin handling the request (optional). */
+    assignedAdmin: { type: Schema.Types.ObjectId, ref: 'User', default: undefined },
+  },
+  { timestamps: true, strict: 'throw', versionKey: false, collection: 'review_requests' },
+);
+
+reviewRequestSchema.index({ number: 1 }, { unique: true, name: 'uniq_number' });
+reviewRequestSchema.index({ owner: 1, clientKey: 1 }, { unique: true, name: 'uniq_owner_client_key' });
+// Customer list (newest first, optional status filter) and counts.
+reviewRequestSchema.index({ owner: 1, createdAt: -1, _id: -1 }, { name: 'by_owner_newest' });
+reviewRequestSchema.index({ owner: 1, status: 1 }, { name: 'by_owner_status' });
+// Document locking / "used by requests" lookups.
+reviewRequestSchema.index({ 'documents.document': 1 }, { name: 'by_document' });
+// Admin queue: status filter, waiting longest first / newest first, service filter.
+reviewRequestSchema.index({ status: 1, statusChangedAt: 1 }, { name: 'by_status_waiting' });
+reviewRequestSchema.index({ submittedAt: -1, _id: -1 }, { name: 'by_submitted' });
+reviewRequestSchema.index({ 'service.id': 1, submittedAt: -1 }, { name: 'by_service' });
+
+export type ReviewRequest = InferSchemaType<typeof reviewRequestSchema> & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
+export const ReviewRequestModel = model('ReviewRequest', reviewRequestSchema);
+
+// ---------------------------------------------------------------- request numbers
+
+const counterSchema = new Schema({ _id: { type: String, required: true }, seq: { type: Number, required: true } }, { versionKey: false, collection: 'counters' });
+const CounterModel = model('Counter', counterSchema);
+
+/** Next request number, atomic ($inc). A number lost to a failed insert is simply skipped. */
+export async function nextRequestNumber(at = new Date()): Promise<string> {
+  const counter = await CounterModel.findOneAndUpdate({ _id: 'review_request' }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' }).lean();
+  return `DQA-${at.getFullYear()}-${String(counter!.seq).padStart(5, '0')}`;
+}
