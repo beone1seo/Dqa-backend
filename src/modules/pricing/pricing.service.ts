@@ -96,7 +96,10 @@ export async function createSection(input: CreateSectionInput) {
     throw ApiError.conflict(`لا يمكن إضافة أكثر من ${PRICING_LIMITS.sections} قسم`, { code: 'PRICING_LIMIT' });
   }
   const last = await PricingSectionModel.findOne({}, { order: 1 }).sort({ order: -1 }).lean();
-  const created = await PricingSectionModel.create({ ...input, order: (last?.order ?? -1) + 1, items: [] });
+  // Same pattern as updateSection: set() skips the optional fields left undefined (schema defaults apply).
+  const created = new PricingSectionModel({ order: (last?.order ?? -1) + 1, items: [] });
+  created.set(input);
+  await created.save();
   return adminSection(created._id.toString());
 }
 
