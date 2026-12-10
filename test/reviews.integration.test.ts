@@ -219,18 +219,16 @@ describe('review requests', () => {
     assert.equal((await call(`/api/admin/review-requests/${requestId}/status`, { as: alice.session, body: { status: 'completed' } })).status, 403);
   });
 
-  it('locks attached documents against deletion but allows metadata edits', async () => {
-    const del = await call(`/api/documents/${aliceDocs[0]}`, { as: alice.session, method: 'DELETE' });
-    assert.equal(del.status, 409);
-    assert.equal(del.json?.code, 'DOCUMENT_LOCKED');
+  it('an attached document is not locked before the review starts; metadata stays editable', async () => {
     const rename = await call(`/api/documents/${aliceDocs[0]}`, { as: alice.session, method: 'PATCH', body: { name: 'السجل التجاري 2026' } });
     assert.equal(rename.status, 200);
     const list = await call('/api/documents', { as: alice.session });
     const attached = list.json!.data.items.find((d: { id: string }) => d.id === aliceDocs[0]);
-    assert.equal(attached.locked, true);
+    assert.equal(attached.locked, false);
     assert.equal(attached.requests[0].id, requestId);
+    assert.equal(attached.requests[0].locksDeletion, false);
     assert.equal(attached.docType, 'tax_card');
-    // A general document is still deletable.
+    // A general document is deletable.
     const spare = await upload(alice.session, 'مؤقت');
     assert.equal((await call(`/api/documents/${spare}`, { as: alice.session, method: 'DELETE' })).status, 200);
   });
@@ -365,5 +363,132 @@ describe('review requests', () => {
     assert.equal(filtered.json!.data.total, 1);
     assert.ok(filtered.json!.data.items.every((r: { status: string }) => r.status === 'submitted'));
     assert.equal(list.json!.data.counters.byStatus.completed, 1);
+  });
+});
+
+/**
+ * Deletion rule: a document can be deleted by its owner except while at least one review request
+ * using it is under_review. Leaving under_review unlocks it, returning to under_review locks it again.
+ * Requests that used a deleted document keep the attachment (marked removed, with its name) and a
+ * "document_removed" audit event.
+ */
+describe('deleting documents used by review requests', () => {
+  let carol: Awaited<ReturnType<typeof account>>;
+  let dave: Awaited<ReturnType<typeof account>>;
+  let reviewer: Awaited<ReturnType<typeof account>>;
+  let keySeq = 0;
+
+  before(async () => {
+    carol = await account('carol-lock@example.com');
+    dave = await account('dave-lock@example.com');
+    reviewer = await account('reviewer-lock@example.com');
+    await UserModel.updateOne({ _id: reviewer.userId }, { $set: { role: 'admin' } });
+  });
+
+  const newRequest = async (documentIds: string[]) => {
+    keySeq += 1;
+    const res = await call('/api/review-requests', {
+      as: carol.session,
+      body: { clientKey: `carol-lock-${String(keySeq).padStart(4, '0')}`, contactPreference: 'call', profile: PROFILE, documents: documentIds.map((id) => ({ id })) },
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.json));
+    return { id: res.json!.data.request.id as string, number: res.json!.data.request.number as string };
+  };
+  const moveTo = async (requestId: string, status: string) => {
+    const body = status === 'info_required' ? { status, message: 'برجاء استكمال المستندات المطلوبة' } : { status };
+    const res = await call(`/api/admin/review-requests/${requestId}/status`, { as: reviewer.session, body });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+  };
+  const remove = (id: string, as: Session = carol.session) => call(`/api/documents/${id}`, { as, method: 'DELETE' });
+  const lockedOf = async (id: string) => (await call(`/api/documents/${id}`, { as: carol.session })).json!.data.document.locked as boolean;
+  const messageOf = (result: Result) => String((result.json as { message?: string } | undefined)?.message ?? '');
+
+  it('before the review starts (submitted) the owner can delete it; the request keeps its history', async () => {
+    const doc = await upload(carol.session, 'مستند قبل المراجعة');
+    const request = await newRequest([doc]);
+    assert.equal(await lockedOf(doc), false);
+
+    const del = await remove(doc);
+    assert.equal(del.status, 200, JSON.stringify(del.json));
+    assert.equal(await CustomerDocumentModel.exists({ _id: doc }), null);
+    assert.equal((await remove(doc)).status, 404);
+
+    const stored = await ReviewRequestModel.findById(request.id).lean();
+    assert.equal(stored!.documents[0]!.removedName, 'مستند قبل المراجعة');
+    assert.ok(stored!.documents[0]!.removedAt);
+    const view = await call(`/api/review-requests/${request.id}`, { as: carol.session });
+    assert.equal(view.status, 200);
+    assert.equal(view.json!.data.request.documentCount, 0);
+    assert.ok(view.json!.data.timeline.some((e: { type: string }) => e.type === 'document_removed'));
+    const events = await call(`/api/admin/review-requests/${request.id}/events?limit=100`, { as: reviewer.session });
+    assert.ok(events.json!.data.items.some((e: { type: string }) => e.type === 'document_removed'));
+  });
+
+  it('is locked while the request is under_review, unlocked after it leaves, and locked again when it returns', async () => {
+    const doc = await upload(carol.session, 'مستند قيد المراجعة');
+    const request = await newRequest([doc]);
+
+    await moveTo(request.id, 'under_review');
+    assert.equal(await lockedOf(doc), true);
+    const blocked = await remove(doc);
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.json?.code, 'DOCUMENT_LOCKED');
+    assert.ok(messageOf(blocked).includes(request.number));
+    assert.ok(await CustomerDocumentModel.exists({ _id: doc }));
+    // Still readable and editable while locked.
+    assert.equal((await call(`/api/documents/${doc}/file`, { as: carol.session })).status, 200);
+    assert.equal((await call(`/api/documents/${doc}`, { as: carol.session, method: 'PATCH', body: { notes: 'ملاحظة' } })).status, 200);
+
+    await moveTo(request.id, 'info_required');
+    assert.equal(await lockedOf(doc), false);
+
+    await moveTo(request.id, 'under_review');
+    assert.equal(await lockedOf(doc), true);
+    assert.equal((await remove(doc)).status, 409);
+
+    await moveTo(request.id, 'reviewed');
+    assert.equal(await lockedOf(doc), false);
+    assert.equal((await remove(doc)).status, 200);
+  });
+
+  it('with several requests it stays locked while at least one of them is under_review', async () => {
+    const doc = await upload(carol.session, 'مستند مشترك');
+    const first = await newRequest([doc]);
+    const second = await newRequest([doc]);
+
+    await moveTo(first.id, 'under_review');
+    assert.equal((await remove(doc)).status, 409);
+
+    await moveTo(second.id, 'under_review');
+    await moveTo(first.id, 'info_required');
+    const stillLocked = await remove(doc);
+    assert.equal(stillLocked.status, 409);
+    assert.ok(messageOf(stillLocked).includes(second.number));
+
+    await moveTo(second.id, 'info_required');
+    const list = await call('/api/documents', { as: carol.session });
+    const item = list.json!.data.items.find((d: { id: string }) => d.id === doc);
+    assert.equal(item.locked, false);
+    assert.equal(item.requests.length, 2);
+    assert.ok(item.requests.every((r: { locksDeletion: boolean }) => !r.locksDeletion));
+
+    assert.equal((await remove(doc)).status, 200);
+    for (const request of [first, second]) {
+      const stored = await ReviewRequestModel.findById(request.id).lean();
+      assert.equal(stored!.documents[0]!.removedName, 'مستند مشترك');
+    }
+  });
+
+  it('another customer can never delete the document, locked or not (same answer as a missing one)', async () => {
+    const doc = await upload(carol.session, 'مستند خاص');
+    const res = await remove(doc, dave.session);
+    assert.equal(res.status, 404);
+    assert.equal(res.json?.code, 'DOCUMENT_NOT_FOUND');
+    assert.ok(await CustomerDocumentModel.exists({ _id: doc }));
+    const request = await newRequest([doc]);
+    await moveTo(request.id, 'under_review');
+    assert.equal((await remove(doc, dave.session)).status, 404);
+    assert.equal((await call(`/api/documents/${doc}`, { method: 'DELETE' })).status, 401);
+    assert.ok(await CustomerDocumentModel.exists({ _id: doc }));
   });
 });

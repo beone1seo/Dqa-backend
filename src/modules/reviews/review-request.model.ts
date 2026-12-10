@@ -36,6 +36,12 @@ const attachmentSchema = new Schema(
     /** 'initial' = sent with the request, 'additional' = added later (e.g. answering an information request). */
     stage: { type: String, enum: ['initial', 'additional'], required: true },
     addedAt: { type: Date, required: true },
+    /**
+     * Set when the customer deleted the document later (outside the active review): the request
+     * keeps the attachment with the document's name at that time, so its history stays readable.
+     */
+    removedAt: { type: Date, default: undefined },
+    removedName: { type: String, trim: true, maxlength: 200, default: undefined },
   },
   { _id: false, strict: 'throw' },
 );

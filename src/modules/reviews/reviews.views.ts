@@ -64,7 +64,8 @@ export function requestSummaryView(request: RequestLike) {
     description: request.description ?? '',
     noticeReceivedAt: iso(request.noticeReceivedAt),
     contactPreference: { value: request.contactPreference as ContactPreference, label: CONTACT_PREFERENCE_LABELS[request.contactPreference as ContactPreference] },
-    documentCount: request.documents?.length ?? 0,
+    /** Documents still attached (a document the customer deleted later is not counted). */
+    documentCount: request.documents?.filter((attachment) => !attachment.removedAt).length ?? 0,
     currentOffer: request.currentOffer
       ? { id: request.currentOffer.id.toString(), version: request.currentOffer.version, status: request.currentOffer.status as OfferStatus }
       : null,

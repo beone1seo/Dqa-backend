@@ -159,6 +159,8 @@ import {
  *         description: '{ deleted: true }'
  *       404:
  *         description: DOCUMENT_NOT_FOUND
+ *       409:
+ *         description: 'DOCUMENT_LOCKED - a review request using the document is under_review (details.requests lists their numbers)'
  * /api/documents/{id}/file:
  *   get:
  *     tags: [Documents]

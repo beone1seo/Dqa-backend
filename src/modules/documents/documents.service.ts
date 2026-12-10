@@ -3,8 +3,9 @@ import { Types } from 'mongoose';
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { createLogger } from '../../utils/logger.js';
+import { ReviewEventModel } from '../reviews/review-records.model.js';
 import { ReviewRequestModel } from '../reviews/review-request.model.js';
-import { REVIEW_STATUS_LABELS, type ReviewStatus } from '../reviews/review.constants.js';
+import { DOCUMENT_LOCKING_STATUSES, REVIEW_STATUS_LABELS, type ReviewStatus } from '../reviews/review.constants.js';
 import { UserModel } from '../users/user.model.js';
 import {
   CustomerDocumentModel,
@@ -47,13 +48,29 @@ export interface LinkedRequest {
   number: string;
   status: ReviewStatus;
   statusLabel: string;
+  /** This request is being actively reviewed: the document cannot be deleted meanwhile. */
+  locksDeletion: boolean;
 }
 
-/** Customer view of a document: `requests` it is attached to; `locked` = cannot be deleted. */
+/**
+ * Customer view of a document: `requests` it is attached to; `locked` = cannot be deleted right now
+ * (at least one of those requests is under active review). Not a permanent state: the document
+ * can be deleted again once no request using it is under review.
+ */
 export type CustomerDocumentView = PublicDocument & { requests: LinkedRequest[]; locked: boolean };
 
-export const documentLocked = () =>
-  ApiError.conflict('لا يمكن حذف مستند مرفق بطلب مراجعة، فهو جزء من سجل الطلب. يمكنك تعديل اسمه أو ملاحظاته فقط', { code: 'DOCUMENT_LOCKED' });
+export const documentLocked = (numbers: string[]) =>
+  ApiError.conflict(
+    `لا يمكن حذف هذا المستند الآن لأنه قيد المراجعة${numbers.length ? ` ضمن الطلب ${numbers.join('، ')}` : ''}. يمكنك حذفه بعد انتهاء مرحلة المراجعة، ويمكنك تعديل اسمه أو ملاحظاته الآن.`,
+    { code: 'DOCUMENT_LOCKED', details: { requests: numbers } },
+  );
+
+/** Requests of `userId` that use document `id` and are under active review (they lock its deletion). */
+const lockingRequests = (userId: string, id: Types.ObjectId) =>
+  ReviewRequestModel.find(
+    { ...ownerScope(userId), status: { $in: [...DOCUMENT_LOCKING_STATUSES] }, documents: { $elemMatch: { document: id, removedAt: { $exists: false } } } },
+    { number: 1 },
+  ).lean();
 
 /** Review requests of `userId` using each of `ids` (one query for a whole page, no N+1). */
 export async function linkedRequests(userId: string, ids: Types.ObjectId[]): Promise<Map<string, LinkedRequest[]>> {
@@ -64,7 +81,8 @@ export async function linkedRequests(userId: string, ids: Types.ObjectId[]): Pro
     .lean();
   const wanted = new Set(ids.map(String));
   for (const request of requests) {
-    const link = { id: request._id.toString(), number: request.number, status: request.status as ReviewStatus, statusLabel: REVIEW_STATUS_LABELS[request.status as ReviewStatus] };
+    const status = request.status as ReviewStatus;
+    const link = { id: request._id.toString(), number: request.number, status, statusLabel: REVIEW_STATUS_LABELS[status], locksDeletion: DOCUMENT_LOCKING_STATUSES.includes(status) };
     for (const attachment of request.documents) {
       const key = attachment.document.toString();
       if (!wanted.has(key)) continue;
@@ -78,7 +96,7 @@ export async function linkedRequests(userId: string, ids: Types.ObjectId[]): Pro
 
 function withLinks(doc: PublicDocument, links: Map<string, LinkedRequest[]>): CustomerDocumentView {
   const requests = links.get(doc.id) ?? [];
-  return { ...doc, requests, locked: requests.length > 0 };
+  return { ...doc, requests, locked: requests.some((request) => request.locksDeletion) };
 }
 
 export interface DocumentPage {
@@ -262,13 +280,53 @@ export async function updateDocument(userId: string, id: string, input: UpdateDo
 }
 
 /**
- * Deletes the record first (the document disappears at once), then its file. A document attached
- * to any review request is part of that request's history: 409 DOCUMENT_LOCKED.
+ * Deletes one of the customer's documents (owner from the session; another customer's id answers
+ * 404 like a missing one). Refused with 409 DOCUMENT_LOCKED while any review request using it is
+ * under active review (DOCUMENT_LOCKING_STATUSES); allowed before and after that stage.
+ *
+ * The record is deleted first, then the lock is checked again: if a request entered review in
+ * between, the record is put back untouched and the deletion is refused, so an active review
+ * never loses a document. Requests that used the document keep the attachment, marked as removed
+ * with the document's name, plus a document_removed audit event; then the file is deleted.
  */
 export async function deleteDocument(userId: string, id: string): Promise<{ deleted: true }> {
-  if (await ReviewRequestModel.exists({ ...ownerScope(userId), 'documents.document': oid(id) })) throw documentLocked();
-  const doc = await CustomerDocumentModel.findOneAndDelete({ _id: oid(id), ...ownerScope(userId) }).select('+storageKey').lean();
+  const documentId = oid(id);
+  const locking = await lockingRequests(userId, documentId);
+  if (locking.length) throw documentLocked(locking.map((r) => r.number));
+
+  const doc = await CustomerDocumentModel.findOneAndDelete({ _id: documentId, ...ownerScope(userId) }).select('+storageKey +sha256').lean();
   if (!doc) throw documentNotFound();
+
+  const lateLock = await lockingRequests(userId, documentId);
+  if (lateLock.length) {
+    await CustomerDocumentModel.collection.insertOne(doc as never);
+    throw documentLocked(lateLock.map((r) => r.number));
+  }
+
+  // History of the requests that used it (outside active review): keep a readable trace.
+  const now = new Date();
+  const affected = await ReviewRequestModel.find(
+    { ...ownerScope(userId), documents: { $elemMatch: { document: documentId, removedAt: { $exists: false } } } },
+    { _id: 1 },
+  ).lean();
+  if (affected.length) {
+    await ReviewRequestModel.updateMany(
+      { _id: { $in: affected.map((r) => r._id) } },
+      { $set: { 'documents.$[attachment].removedAt': now, 'documents.$[attachment].removedName': doc.name } },
+      { arrayFilters: [{ 'attachment.document': documentId, 'attachment.removedAt': { $exists: false } }] },
+    );
+    await ReviewEventModel.insertMany(
+      affected.map((request) => ({
+        request: request._id,
+        owner: doc.owner,
+        type: 'document_removed',
+        actorRole: 'customer',
+        actor: doc.owner,
+        data: { fileName: doc.name },
+      })),
+    ).catch((error: unknown) => log.error('Could not record a document removal on its review requests', { error: error instanceof Error ? error.message : String(error) }));
+  }
+
   await removeDocumentFile(doc.storageKey);
   return { deleted: true };
 }

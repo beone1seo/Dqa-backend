@@ -42,6 +42,13 @@ export const ADMIN_STATUS_TRANSITIONS: Record<ReviewStatus, readonly ReviewStatu
 export const OFFER_ALLOWED_FROM: readonly ReviewStatus[] = ['under_review', 'reviewed', 'offer_sent', 'accepted', 'rejected'];
 
 /** Statuses in which the customer may still add documents to the request. */
+/**
+ * Statuses in which the request's documents are being actively reviewed: while any request using a
+ * document is in one of them, the owner cannot delete that document (409 DOCUMENT_LOCKED). Outside
+ * them the document can be deleted again; the request keeps its name in its history.
+ */
+export const DOCUMENT_LOCKING_STATUSES: readonly ReviewStatus[] = ['under_review'];
+
 export const CUSTOMER_DOCUMENTS_ALLOWED: readonly ReviewStatus[] = ['submitted', 'under_review', 'info_required'];
 
 /** The request is closed: no more customer messages, documents or status changes. */
@@ -142,6 +149,8 @@ export const REVIEW_EVENT_TYPES = [
   'file_updated',
   'file_visibility_changed',
   'assigned',
+  /** The customer deleted one of the request's documents (allowed outside the active review). */
+  'document_removed',
 ] as const;
 export type ReviewEventType = (typeof REVIEW_EVENT_TYPES)[number];
 
@@ -157,4 +166,5 @@ export const CUSTOMER_EVENT_TYPES: readonly ReviewEventType[] = [
   'offer_accepted',
   'offer_rejected',
   'file_visibility_changed',
+  'document_removed',
 ];
