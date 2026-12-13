@@ -8,6 +8,8 @@ import { assertStorageReady, removeDocumentFile, storeDocumentFile } from '../do
 import { inspectUploadedFile, type UploadedFile } from '../documents/documents.service.js';
 import type { ReviewNotificationType } from '../notifications/notification.model.js';
 import { isDuplicateKey } from '../notifications/notification.publisher.js';
+import { APPOINTMENT_DEFAULT_BODY, storedAppointment, type Appointment } from '../requests/appointment.js';
+import { notificationTarget, resolveDestination, type ReplyDestinationInput } from '../requests/reply-destination.js';
 import { UserModel } from '../users/user.model.js';
 import { notifyCustomer } from './review-notifications.js';
 import { ReviewEventModel, ReviewFileModel, ReviewMessageModel, ReviewOfferModel } from './review-records.model.js';
@@ -16,14 +18,15 @@ import {
   ADMIN_STATUS_TRANSITIONS,
   AWAITING_CUSTOMER,
   AWAITING_DQA,
+  CUSTOMER_DOCUMENTS_ALLOWED,
   OFFER_ALLOWED_FROM,
   REVIEW_STATUS_LABELS,
   REVIEW_STATUSES,
   type ReviewStatus,
 } from './review.constants.js';
 import { oid, openStoredFile, recordEvent, requestNotFound } from './reviews.service.js';
-import type { AdminFileFields, AdminFileUpdate, AdminListQuery, AdminOfferInput, AdminStatusInput } from './reviews.validation.js';
-import { attachedDocumentView, fileView, offerView, profileView, requestSummaryView } from './reviews.views.js';
+import type { AdminFileFields, AdminFileUpdate, AdminListQuery, AdminMessageInput, AdminOfferInput, AdminStatusInput } from './reviews.validation.js';
+import { answersView, attachedDocumentView, fileView, messageExtrasView, offerView, profileView, requestSummaryView } from './reviews.views.js';
 
 /**
  * Admin side of review requests. Reached only through /api/admin (requireAuth + requireAdmin, role
@@ -60,6 +63,8 @@ export async function listRequests(adminId: string, query: AdminListQuery) {
   const filter: Record<string, unknown> = {};
   if (query.status) filter.status = query.status;
   if (query.serviceId) filter['service.id'] = oid(query.serviceId);
+  // Requests created before questionnaires existed have no source.
+  if (query.source) filter.source = query.source === 'documents' ? { $in: ['documents', null] } : query.source;
   if (query.assigned === 'me') filter.assignedAdmin = oid(adminId);
   if (query.assigned === 'unassigned') filter.assignedAdmin = { $exists: false };
 
@@ -83,7 +88,7 @@ export async function listRequests(adminId: string, query: AdminListQuery) {
 
   const [total, rows, counts] = await Promise.all([
     ReviewRequestModel.countDocuments(filter),
-    ReviewRequestModel.find(filter, { clientKey: 0 })
+    ReviewRequestModel.find(filter, { clientKey: 0, answers: 0 })
       .sort(sort)
       .skip((query.page - 1) * query.limit)
       .limit(query.limit)
@@ -131,13 +136,14 @@ export async function listReviewers() {
 
 export async function getRequest(id: string) {
   const request = await findRequest(id);
-  const [account, documents, messages, offers, files, events] = await Promise.all([
+  const [account, documents, messages, offers, files, events, otherRequests] = await Promise.all([
     UserModel.findById(request.owner, { firstName: 1, secondName: 1, thirdName: 1, email: 1, phone: 1, createdAt: 1, isEmailVerified: 1, annualTransactionVolume: 1 }).lean(),
     CustomerDocumentModel.find({ _id: { $in: request.documents.map((a) => a.document) }, owner: request.owner }, PUBLIC_DOCUMENT_FIELDS).lean(),
     ReviewMessageModel.find({ request: request._id }).sort({ createdAt: 1, _id: 1 }).limit(1000).lean(),
     ReviewOfferModel.find({ request: request._id }).sort({ version: -1 }).lean(),
     ReviewFileModel.find({ request: request._id }, { storageKey: 0, sha256: 0 }).sort({ createdAt: 1 }).lean(),
     ReviewEventModel.find({ request: request._id }).sort({ createdAt: -1, _id: -1 }).limit(300).lean(),
+    ReviewRequestModel.find({ owner: request.owner }, { number: 1, status: 1, 'service.title': 1 }).sort({ createdAt: -1 }).limit(50).lean(),
   ]);
   const names = await namesOf([
     request.assignedAdmin,
@@ -156,6 +162,7 @@ export async function getRequest(id: string) {
     kind: m.kind,
     body: m.body,
     documentIds: (m.documents ?? []).map(String),
+    ...messageExtrasView(m),
     createdAt: m.createdAt.toISOString(),
   });
 
@@ -167,6 +174,7 @@ export async function getRequest(id: string) {
       lastCustomerActivityAt: request.lastCustomerActivityAt.toISOString(),
       lastAdminActivityAt: request.lastAdminActivityAt ? request.lastAdminActivityAt.toISOString() : null,
     },
+    answers: answersView(request.answers),
     customer: account
       ? {
           id: account._id.toString(),
@@ -180,6 +188,13 @@ export async function getRequest(id: string) {
       : null,
     allowedTransitions: ADMIN_STATUS_TRANSITIONS[status].map((value) => ({ value, label: REVIEW_STATUS_LABELS[value] })),
     canSendOffer: OFFER_ALLOWED_FROM.includes(status),
+    /** This customer's requests: possible destinations of a message. */
+    customerRequests: otherRequests.map((other) => ({
+      id: other._id.toString(),
+      number: other.number,
+      statusLabel: REVIEW_STATUS_LABELS[other.status as ReviewStatus],
+      serviceTitle: other.service?.title ?? null,
+    })),
     documents: request.documents.flatMap((attachment) => {
       const doc = docs.get(attachment.document.toString());
       return doc ? [{ ...attachedDocumentView(doc, attachment), origin: 'customer' as const }] : [];
@@ -251,6 +266,23 @@ const STATUS_NOTIFICATIONS: Partial<Record<ReviewStatus, ReviewNotificationType>
   completed: 'review_request_completed',
 };
 
+/**
+ * Checks and stores what a message carries besides its text. While the request accepts documents
+ * an "upload documents" destination opens the request itself, so the files are attached to it.
+ */
+async function messageExtras(request: { _id: Types.ObjectId; owner: Types.ObjectId }, status: ReviewStatus, input: { destination: ReplyDestinationInput | null; appointment: Appointment | null }) {
+  const destination = input.destination
+    ? await resolveDestination(request.owner, input.destination, CUSTOMER_DOCUMENTS_ALLOWED.includes(status) ? request._id : undefined)
+    : undefined;
+  const appointment = input.appointment ? storedAppointment(input.appointment) : undefined;
+  return {
+    stored: { ...(destination && { destination }), ...(appointment && { appointment }) },
+    /** Latest appointment, shown on the request. */
+    requestFields: appointment ? { appointment } : {},
+    notification: { ...notificationTarget(destination), ...(appointment && { appointment }) },
+  };
+}
+
 /** Moves the request along ADMIN_STATUS_TRANSITIONS (atomic: fails if the status changed meanwhile). */
 export async function changeStatus(adminId: string, id: string, input: AdminStatusInput) {
   const request = await findRequest(id);
@@ -261,15 +293,17 @@ export async function changeStatus(adminId: string, id: string, input: AdminStat
   }
   const now = new Date();
   const admin = oid(adminId);
+  const extras = await messageExtras(request, to, input);
+  const body = input.message || (input.appointment ? APPOINTMENT_DEFAULT_BODY : '');
   const updated = await ReviewRequestModel.findOneAndUpdate(
     { _id: request._id, status: from },
-    { $set: { status: to, statusChangedAt: now, lastAdminActivityAt: now, ...(to === 'completed' && { completedAt: now }) } },
+    { $set: { ...extras.requestFields, status: to, statusChangedAt: now, lastAdminActivityAt: now, ...(to === 'completed' && { completedAt: now }) } },
     { projection: { _id: 1 } },
   ).lean();
   if (!updated) throw statusConflict();
 
   const base = { request: request._id, owner: request.owner, actorRole: 'admin' as const, actor: admin };
-  if (input.message) {
+  if (body) {
     await ReviewMessageModel.create({
       request: request._id,
       owner: request.owner,
@@ -277,13 +311,14 @@ export async function changeStatus(adminId: string, id: string, input: AdminStat
       author: admin,
       kind: to === 'info_required' ? 'info_request' : to === 'reviewed' ? 'review_summary' : 'message',
       visibility: 'customer',
-      body: input.message,
+      body,
+      ...extras.stored,
     });
     if (to === 'info_required') await recordEvent({ ...base, type: 'info_requested' });
   }
   const eventId = await recordEvent({ ...base, type: 'status_changed', fromStatus: from, toStatus: to });
   const type = STATUS_NOTIFICATIONS[to];
-  if (type) notifyCustomer(request, type, `review:${eventId}`);
+  if (type) notifyCustomer(request, type, `review:${eventId}`, extras.notification);
   return getRequest(id);
 }
 
@@ -305,13 +340,15 @@ export async function assign(adminId: string, id: string, targetId: string | nul
 }
 
 /** Customer-visible message from DQA. */
-export async function sendMessage(adminId: string, id: string, body: string) {
+export async function sendMessage(adminId: string, id: string, input: AdminMessageInput) {
   const request = await findRequest(id);
   const admin = oid(adminId);
-  await ReviewMessageModel.create({ request: request._id, owner: request.owner, authorRole: 'admin', author: admin, kind: 'message', visibility: 'customer', body });
-  await ReviewRequestModel.updateOne({ _id: request._id }, { $set: { lastAdminActivityAt: new Date() } });
+  const extras = await messageExtras(request, request.status as ReviewStatus, input);
+  const body = input.body || APPOINTMENT_DEFAULT_BODY;
+  await ReviewMessageModel.create({ request: request._id, owner: request.owner, authorRole: 'admin', author: admin, kind: 'message', visibility: 'customer', body, ...extras.stored });
+  await ReviewRequestModel.updateOne({ _id: request._id }, { $set: { ...extras.requestFields, lastAdminActivityAt: new Date() } });
   const eventId = await recordEvent({ request: request._id, owner: request.owner, type: 'admin_message', actorRole: 'admin', actor: admin });
-  notifyCustomer(request, 'review_request_message', `review:${eventId}`);
+  notifyCustomer(request, 'review_request_message', `review:${eventId}`, extras.notification);
   return getRequest(id);
 }
 

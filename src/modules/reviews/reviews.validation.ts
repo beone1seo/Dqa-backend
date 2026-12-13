@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { DOCUMENT_NOTES_MAX } from '../documents/document.model.js';
 import { OBJECT_ID_PATTERN } from '../notifications/notifications.validation.js';
+import { answersSchema } from '../questionnaires/questionnaire.validation.js';
+import { appointmentSchema } from '../requests/appointment.js';
+import { replyDestinationSchema } from '../requests/reply-destination.js';
 import {
   ACCOUNTING_STATUSES,
   ADMIN_STATUS_TRANSITIONS,
@@ -8,6 +11,7 @@ import {
   CONTACT_PREFERENCES,
   LEGAL_ENTITIES,
   OFFER_CURRENCIES,
+  REQUEST_SOURCES,
   REVIEW_DESCRIPTION_MAX,
   REVIEW_DOCUMENTS_PER_CALL,
   REVIEW_FILE_KINDS,
@@ -106,6 +110,19 @@ export const createReviewRequestSchema = z.strictObject({
   documents: attachments(1),
 });
 
+/**
+ * POST /api/review-requests/questionnaire: the answers of a service's questions and the final
+ * popup. Only ids are sent; texts, paths and the service come from the database.
+ */
+export const createQuestionnaireRequestSchema = z.strictObject({
+  clientKey: z.string({ error: 'معرّف الطلب مطلوب' }).regex(/^[A-Za-z0-9_-]{8,64}$/, 'معرّف الطلب غير صالح'),
+  serviceId: objectId('الخدمة غير صالحة'),
+  answers: answersSchema,
+  contactPreference: z.enum(CONTACT_PREFERENCES, { error: 'اختر طريقة التواصل المفضلة' }),
+  profile: reviewProfileSchema,
+  description: text(REVIEW_DESCRIPTION_MAX, 'الملاحظات').optional(),
+});
+
 /** POST /api/review-requests/:id/documents */
 export const addDocumentsSchema = z.strictObject({ documents: attachments(1) });
 
@@ -147,6 +164,7 @@ export const adminListQuerySchema = z.strictObject({
   search: z.string().trim().max(100, 'نص البحث طويل جداً').optional(),
   status: z.enum(REVIEW_STATUSES).optional(),
   serviceId: objectId('الخدمة غير صالحة').optional(),
+  source: z.enum(REQUEST_SOURCES).optional(),
   /** newest: latest submissions first; oldest: waiting longest in their current status first. */
   sort: z.enum(['newest', 'oldest', 'updated']).default('newest'),
   assigned: z.enum(['me', 'unassigned']).optional(),
@@ -165,13 +183,24 @@ export const adminStatusSchema = z
   .strictObject({
     status: z.enum(ADMIN_TARGETS, { error: 'حالة غير صالحة' }),
     message: text(REVIEW_MESSAGE_MAX, 'الرسالة').optional(),
+    /** Page the message and the notification open, and an appointment (both optional). */
+    destination: replyDestinationSchema.default(null),
+    appointment: appointmentSchema.default(null),
   })
+  .refine((value) => !value.destination || Boolean(value.message || value.appointment), { message: 'اكتب للعميل رسالة مع الوجهة المختارة', path: ['message'] })
   .refine((value) => value.status !== 'info_required' || Boolean(value.message && value.message.length >= 5), {
     message: 'اكتب للعميل ما هي المستندات أو البيانات المطلوبة',
     path: ['message'],
   });
 
-export const adminMessageSchema = z.strictObject({ body: text(REVIEW_MESSAGE_MAX, 'الرسالة').min(2, 'اكتب الرسالة') });
+/** The text may be left empty when the message carries an appointment. */
+export const adminMessageSchema = z
+  .strictObject({
+    body: text(REVIEW_MESSAGE_MAX, 'الرسالة').default(''),
+    destination: replyDestinationSchema.default(null),
+    appointment: appointmentSchema.default(null),
+  })
+  .refine((value) => value.body.length >= 2 || (!value.body && Boolean(value.appointment)), { message: 'اكتب الرسالة', path: ['body'] });
 export const adminNoteSchema = z.strictObject({ body: text(REVIEW_MESSAGE_MAX, 'الملاحظة').min(2, 'اكتب الملاحظة') });
 export const adminAssignSchema = z.strictObject({ adminId: objectId('المراجع غير صالح').nullable() });
 
@@ -223,6 +252,8 @@ export const adminFileUpdateSchema = z
   .refine((value) => Object.keys(value).length > 0, 'لا توجد بيانات للتحديث');
 
 export type CreateReviewRequestInput = z.infer<typeof createReviewRequestSchema>;
+export type CreateQuestionnaireRequestInput = z.infer<typeof createQuestionnaireRequestSchema>;
+export type AdminMessageInput = z.infer<typeof adminMessageSchema>;
 export type AttachmentInput = z.infer<typeof attachment>;
 export type CustomerMessageInput = z.infer<typeof customerMessageSchema>;
 export type ListReviewRequestsQuery = z.infer<typeof listReviewRequestsQuerySchema>;

@@ -1,10 +1,16 @@
+import { appointmentLine, MAP_LINK_LABEL, type Appointment } from '../../modules/requests/appointment.js';
 import { BRAND, escapeHtml } from './email.templates.js';
 
 /** The team's reply to a guest's contact form (registered customers read it in their inbox). */
-export function buildContactReplyEmail({ name, number, question, reply }: { name: string; number: string; question: string; reply: string }) {
+export function buildContactReplyEmail({ name, number, question, reply, appointment }: { name: string; number: string; question: string; reply: string; appointment?: Appointment }) {
   const multiline = (value: string) => escapeHtml(value).replace(/\r?\n/g, '<br>');
   const subject = `رد فريق دقة على رسالتك رقم ${number}`;
-  const text = [`مرحباً ${name}،`, '', reply, '', '—', `رسالتك رقم ${number}:`, question, '', BRAND.tagline].join('\n');
+  const text = [`مرحباً ${name}،`, '', reply, '', ...(appointment ? [`موعدك: ${appointmentLine(appointment)}`, ...(appointment.mapUrl ? [`${MAP_LINK_LABEL}: ${appointment.mapUrl}`] : []), ''] : []), '—', `رسالتك رقم ${number}:`, question, '', BRAND.tagline].join('\n');
+  const appointmentHtml = appointment
+    ? `        <p style="margin:0 0 22px;padding:12px 14px;border:1px solid ${BRAND.orange};border-radius:12px;"><strong>موعدك:</strong> ${escapeHtml(appointmentLine(appointment))}${
+        appointment.mapUrl ? `<br><a href="${escapeHtml(appointment.mapUrl)}" style="color:${BRAND.orange};font-weight:700;">${MAP_LINK_LABEL}</a>` : ''
+      }</p>\n`
+    : '';
   const html = `<!doctype html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(subject)}</title></head>
@@ -16,7 +22,7 @@ export function buildContactReplyEmail({ name, number, question, reply }: { name
       <tr><td align="right" style="background:#FFFFFF;padding:28px;font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:26px;color:${BRAND.text};">
         <p style="margin:0 0 12px;">مرحباً ${escapeHtml(name)}،</p>
         <p style="margin:0 0 22px;">${multiline(reply)}</p>
-        <div style="border-right:3px solid ${BRAND.orange};background:${BRAND.surface};padding:12px 14px;font-size:13px;line-height:22px;color:${BRAND.muted};">
+${appointmentHtml}        <div style="border-right:3px solid ${BRAND.orange};background:${BRAND.surface};padding:12px 14px;font-size:13px;line-height:22px;color:${BRAND.muted};">
           <strong>رسالتك رقم <span dir="ltr">${escapeHtml(number)}</span></strong><br>${multiline(question)}
         </div>
       </td></tr>

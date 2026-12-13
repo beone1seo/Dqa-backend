@@ -72,6 +72,11 @@ const notificationSchema = new Schema(
     body: { type: String, required: true, maxlength: 500 },
     destination: { type: destinationSchema, default: null },
     appDestination: { type: destinationSchema, default: undefined },
+    /** Extra https link shown with the notification (the map of an appointment). */
+    link: {
+      type: new Schema({ label: { type: String, required: true, maxlength: 60 }, url: { type: String, required: true, maxlength: 500 } }, { _id: false, strict: 'throw' }),
+      default: undefined,
+    },
     platforms: { type: [{ type: String, enum: EVENT_PLATFORMS }], default: undefined },
     /** Admin campaign that produced it (campaign notifications only). */
     campaign: { type: Schema.Types.ObjectId, ref: 'NotificationCampaign', default: undefined },
@@ -132,6 +137,7 @@ export interface PublicNotification {
   readAt: string | null;
   createdAt: string;
   destination: { screen: string; params: Record<string, string> } | null;
+  link: { label: string; url: string } | null;
   context: { platform?: 'web' | 'mobile' } | null;
 }
 
@@ -148,6 +154,7 @@ interface NotificationLike {
   createdAt: Date;
   destination?: DestinationLike;
   appDestination?: DestinationLike;
+  link?: { label: string; url: string } | null | undefined;
   context?: { platform?: string | null | undefined } | null | undefined;
 }
 
@@ -170,6 +177,7 @@ export function toPublicNotification(doc: NotificationLike, platform?: InboxPlat
     readAt: doc.readAt ? doc.readAt.toISOString() : null,
     createdAt: doc.createdAt.toISOString(),
     destination: destination ? { screen: destination.screen, params: paramsOf(destination.params) } : null,
+    link: doc.link ? { label: doc.link.label, url: doc.link.url } : null,
     context: doc.context?.platform ? { platform: doc.context.platform as 'web' | 'mobile' } : null,
   };
 }

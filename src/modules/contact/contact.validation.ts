@@ -3,6 +3,8 @@ import { emailError, normalizeEgyptianPhone, normalizeEmail, normalizeName, toAs
 import { phoneField } from '../auth/auth.validation.js';
 import { objectId } from '../catalog/services.validation.js';
 import { isSafeHttpsUrl } from '../notifications/campaign.validation.js';
+import { appointmentSchema } from '../requests/appointment.js';
+import { replyDestinationSchema } from '../requests/reply-destination.js';
 import { CONTACT_LIMITS, CONTACT_STATUSES, CONTACT_TOPICS, SOCIAL_ICONS } from './contact.constants.js';
 
 /**
@@ -125,24 +127,17 @@ export const listContactMessagesQuerySchema = z.strictObject({
 
 export const contactStatusSchema = z.strictObject({ status: z.enum(CONTACT_STATUSES, { error: 'حالة غير صالحة' }) });
 
-export const replyDestinationSchema = z
-  .discriminatedUnion(
-    'screen',
-    [
-      z.strictObject({ screen: z.enum(['documents-upload', 'complete-profile', 'health-check']) }),
-      z.strictObject({ screen: z.literal('service'), serviceId: objectId }),
-      z.strictObject({ screen: z.enum(['contact', 'review-form']), serviceId: objectId.optional() }),
-      z.strictObject({ screen: z.literal('review-request'), requestId: objectId }),
-    ],
-    { error: 'وجهة غير صالحة' },
-  )
-  .nullable();
-
-export const adminReplySchema = z.strictObject({ body: body('الرد', 2), destination: replyDestinationSchema.default(null) });
+/** The text may be left empty when the reply carries an appointment. */
+export const adminReplySchema = z
+  .strictObject({
+    body: z.union([z.literal(''), body('الرد', 2)], { error: 'اكتب الرد' }).default(''),
+    destination: replyDestinationSchema.default(null),
+    appointment: appointmentSchema.default(null),
+  })
+  .refine((value) => Boolean(value.body || value.appointment), { message: 'اكتب الرد', path: ['body'] });
 
 export type CreateContactMessageInput = z.infer<typeof createContactMessageSchema>;
 export type ListOwnMessagesQuery = z.infer<typeof listOwnMessagesQuerySchema>;
 export type UpdateContactSettingsInput = z.infer<typeof updateContactSettingsSchema>;
 export type ListContactMessagesQuery = z.infer<typeof listContactMessagesQuerySchema>;
 export type AdminReplyInput = z.infer<typeof adminReplySchema>;
-export type ReplyDestinationInput = NonNullable<AdminReplyInput['destination']>;

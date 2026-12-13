@@ -1,5 +1,7 @@
 import type { Types } from 'mongoose';
 import { toPublicDocument, type PublicDocument } from '../documents/document.model.js';
+import { appointmentView, type Appointment } from '../requests/appointment.js';
+import { destinationView } from '../requests/reply-destination.js';
 import {
   ACCOUNTING_STATUS_LABELS,
   AWAITING_CUSTOMER,
@@ -9,10 +11,12 @@ import {
   isClosed,
   LEGAL_ENTITY_LABELS,
   OFFER_STATUS_LABELS,
+  REQUEST_SOURCE_LABELS,
   REVIEW_FILE_KIND_LABELS,
   REVIEW_STATUS_LABELS,
   type ContactPreference,
   type OfferStatus,
+  type RequestSource,
   type ReviewEventType,
   type ReviewFileKind,
   type ReviewStatus,
@@ -50,14 +54,18 @@ export function profileView(profile: ReviewRequest['profile']) {
 type RequestLike = Pick<
   ReviewRequest,
   'number' | 'service' | 'description' | 'noticeReceivedAt' | 'contactPreference' | 'documents' | 'status' | 'statusChangedAt' | 'submittedAt' | 'completedAt' | 'currentOffer'
-> & { _id: Types.ObjectId; updatedAt: Date };
+> &
+  Partial<Pick<ReviewRequest, 'source' | 'appointment'>> & { _id: Types.ObjectId; updatedAt: Date };
 
 /** List item / header of a request (both audiences). */
 export function requestSummaryView(request: RequestLike) {
   const status = request.status as ReviewStatus;
+  const source = (request.source ?? 'documents') as RequestSource;
   return {
     id: request._id.toString(),
     number: request.number,
+    source,
+    sourceLabel: REQUEST_SOURCE_LABELS[source],
     status,
     statusLabel: REVIEW_STATUS_LABELS[status],
     service: request.service ? { id: request.service.id.toString(), title: request.service.title, path: request.service.path } : null,
@@ -75,8 +83,30 @@ export function requestSummaryView(request: RequestLike) {
     completedAt: iso(request.completedAt),
     /** The customer has something to do (answer an information request, decide on a quotation). */
     awaitingCustomer: AWAITING_CUSTOMER.includes(status),
+    appointment: appointmentView(request.appointment),
   };
 }
+
+/** The customer's answers as submitted (empty for document review requests). */
+export const answersView = (answers: ReviewRequest['answers'] | undefined) =>
+  (answers ?? []).map((answer) => ({
+    stage: answer.stage ?? '',
+    question: answer.question,
+    answer: answer.answer,
+    blocks: (answer.blocks ?? []).map((block) => ({ tone: block.tone, title: block.title ?? '', text: block.text ?? '', items: [...(block.items ?? [])] })),
+  }));
+
+/** A hydrated or lean message (lean Map fields are plain objects). */
+interface MessageExtras {
+  destination?: { screen: string; params?: unknown; label: string } | null | undefined;
+  appointment?: Appointment | null | undefined;
+}
+
+/** What an admin message carries besides its text. */
+export const messageExtrasView = (message: MessageExtras) => ({
+  destination: destinationView(message.destination),
+  appointment: appointmentView(message.appointment),
+});
 
 /** What the customer may do now (the server enforces the same rules). */
 export function customerActions(request: RequestLike) {
@@ -142,13 +172,14 @@ export function offerView(offer: ReviewOffer, files: Map<string, ReturnType<type
   };
 }
 
-export function customerMessageView(message: ReviewMessage) {
+export function customerMessageView(message: Omit<ReviewMessage, keyof MessageExtras> & MessageExtras) {
   return {
     id: message._id.toString(),
     author: message.authorRole === 'customer' ? ('customer' as const) : ('dqa' as const),
     kind: message.kind,
     body: message.body,
     documentIds: (message.documents ?? []).map(String),
+    ...messageExtrasView(message),
     createdAt: iso(message.createdAt)!,
   };
 }

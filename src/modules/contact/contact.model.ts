@@ -1,6 +1,8 @@
 import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
 import { nextSequence } from '../reviews/review-request.model.js';
-import { CONTACT_STATUSES, CONTACT_TOPICS, REPLY_DESTINATIONS, SOCIAL_ICONS } from './contact.constants.js';
+import { appointmentFields } from '../requests/appointment.js';
+import { destinationFields } from '../requests/reply-destination.js';
+import { CONTACT_STATUSES, CONTACT_TOPICS, SOCIAL_ICONS } from './contact.constants.js';
 
 /**
  * "تواصل معانا":
@@ -68,17 +70,9 @@ const conversationMessageSchema = new Schema(
     admin: { type: Schema.Types.ObjectId, ref: 'User' },
     body: { type: String, required: true, maxlength: 3000 },
     /** Admin replies: where the customer is sent. `label` is the text of the button. */
-    destination: {
-      type: new Schema(
-        {
-          screen: { type: String, enum: REPLY_DESTINATIONS, required: true },
-          params: { type: Map, of: String, default: undefined },
-          label: { type: String, required: true, maxlength: 200 },
-        },
-        { _id: false, strict: 'throw' },
-      ),
-      default: undefined,
-    },
+    destination: { type: destinationFields, default: undefined },
+    /** Admin replies: the appointment given to the customer. */
+    appointment: { type: appointmentFields, default: undefined },
     /** Replies to guests: whether the reply was emailed ('none' = no address or email not configured). */
     emailDelivery: { type: String, enum: ['sent', 'failed', 'none'] },
     createdAt: { type: Date, required: true },

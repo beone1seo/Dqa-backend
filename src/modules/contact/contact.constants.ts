@@ -34,7 +34,7 @@ export type SocialIcon = (typeof SOCIAL_ICONS)[number];
  *  - complete-profile:  the establishment details form
  *  - health-check:      the quick health check
  *  - review-form:       the new review request form (app)         (serviceId?)
- *  - review-request:    one of this customer's review requests (app) (id)
+ *  - review-request:    one of this customer's requests ("طلباتي")      (id)
  */
 export const REPLY_DESTINATIONS = ['documents-upload', 'service', 'contact', 'complete-profile', 'health-check', 'review-form', 'review-request'] as const;
 export type ReplyDestination = (typeof REPLY_DESTINATIONS)[number];
@@ -45,10 +45,10 @@ export const REPLY_DESTINATION_LABELS: Record<ReplyDestination, string> = {
   'complete-profile': 'استكمال بيانات المنشأة',
   'health-check': 'الفحص السريع',
   'review-form': 'نموذج طلب مراجعة المستندات',
-  'review-request': 'طلب المراجعة',
+  'review-request': 'الطلب',
 };
 /** Screens that only the mobile app has: the website opens the conversation instead. */
-export const APP_ONLY_DESTINATIONS: ReadonlySet<ReplyDestination> = new Set<ReplyDestination>(['review-form', 'review-request']);
+export const APP_ONLY_DESTINATIONS: ReadonlySet<ReplyDestination> = new Set<ReplyDestination>(['review-form']);
 
 export const CONTACT_LIMITS = {
   channelsPerType: 10,

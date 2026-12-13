@@ -1,0 +1,48 @@
+import type { SeedService } from '../../catalog/initial-catalog.js';
+import { FLOW_ICONS } from '../questionnaire.constants.js';
+import type { FlowBlock } from '../questionnaire.model.js';
+
+/**
+ * Compact notation of the questionnaires imported once into the database (flows-seed.ts). After
+ * the import the Dashboard is the only source of truth: neither the API nor the clients read it.
+ */
+
+export interface SeedOption {
+  label: string;
+  icon: (typeof FLOW_ICONS)[number];
+  blocks?: FlowBlock[];
+  /** Key of the next question; absent = the flow ends with the booking button. */
+  next?: string;
+}
+export interface SeedQuestion {
+  key: string;
+  stage: string;
+  text: string;
+  hint?: string;
+  options: SeedOption[];
+}
+export interface SeedFlow {
+  /** Slug of the service in the original catalogue. */
+  service: string;
+  intro?: FlowBlock[];
+  /** The first one opens the flow. */
+  questions: SeedQuestion[];
+}
+/** A sub-service the reference files describe and the original catalogue does not have. */
+export interface SeedSubService {
+  parent: string;
+  service: Omit<SeedService, 'children'>;
+}
+
+const block = (tone: FlowBlock['tone'], title: string, text: string, items: string[]): FlowBlock => ({ tone, title, text, items });
+
+/** Main outcome: a short headline with its points. */
+export const result = (title: string, ...items: string[]) => block('result', title, '', items);
+/** Main outcome written as a paragraph. */
+export const outcome = (text: string, title = '') => block('result', title, text, []);
+export const info = (title: string, ...items: string[]) => block('info', title, '', items);
+export const note = (text: string, title = '') => block('info', title, text, []);
+export const warn = (title: string, text: string, ...items: string[]) => block('warning', title, text, items);
+export const legal = (title: string, text: string) => block('legal', title, text, []);
+export const duration = (text: string) => block('duration', '', text, []);
+export const help = (text: string) => block('help', '', text, []);

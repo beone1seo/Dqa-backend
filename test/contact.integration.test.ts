@@ -301,7 +301,7 @@ describe('contact system', () => {
       assert.deepEqual(notification.destination, { screen: 'service', params: { serviceId, path: 'social-insurance' } });
     });
 
-    it("links only the customer's own review request, opened in the app", async () => {
+    it("links only the customer's own review request on the website and in the app", async () => {
       const request = (owner: string, number: string) =>
         ReviewRequestModel.collection.insertOne({
           number, owner: new mongoose.Types.ObjectId(owner), clientKey: number, status: 'submitted', documents: [],
@@ -314,9 +314,8 @@ describe('contact system', () => {
       const ok = await replyTo({ body: 'تابع طلبك', destination: { screen: 'review-request', requestId: mine.insertedId.toString() } });
       assert.equal(ok.status, 201, JSON.stringify(ok.json));
       const notification = await notificationOf(alice.userId, 'contact_reply', 4);
-      assert.equal(notification.destination.screen, 'contact-message');
-      assert.equal(notification.appDestination.screen, 'review-request');
-      assert.equal(notification.appDestination.params.id, mine.insertedId.toString());
+      assert.equal(notification.destination.screen, 'review-request');
+      assert.equal(notification.destination.params.id, mine.insertedId.toString());
     });
 
     it('filters, counts, changes status and deletes', async () => {

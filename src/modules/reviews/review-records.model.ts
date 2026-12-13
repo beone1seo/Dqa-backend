@@ -1,5 +1,7 @@
 import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
 import { DOCUMENT_EXTENSIONS, DOCUMENT_FILE_TYPES } from '../documents/document.model.js';
+import { appointmentFields } from '../requests/appointment.js';
+import { destinationFields } from '../requests/reply-destination.js';
 import { OFFER_CURRENCIES, OFFER_STATUSES, REVIEW_EVENT_TYPES, REVIEW_FILE_KINDS, REVIEW_MESSAGE_MAX, REVIEW_STATUSES } from './review.constants.js';
 
 /**
@@ -28,6 +30,9 @@ const messageSchema = new Schema(
     body: { type: String, required: true, trim: true, maxlength: REVIEW_MESSAGE_MAX, immutable: true },
     /** Customer documents sent with a customer reply. */
     documents: { type: [Schema.Types.ObjectId], ref: 'CustomerDocument', default: undefined, immutable: true },
+    /** Admin messages: the page the customer is sent to, and the appointment given. */
+    destination: { type: destinationFields, default: undefined, immutable: true },
+    appointment: { type: appointmentFields, default: undefined, immutable: true },
   },
   { timestamps: { createdAt: true, updatedAt: false }, strict: 'throw', versionKey: false, collection: 'review_request_messages' },
 );

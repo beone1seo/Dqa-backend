@@ -1,4 +1,7 @@
 import type { ReviewNotificationType } from '../notifications/notification.model.js';
+import type { StoredDestination } from '../notifications/notification.templates.js';
+import type { Appointment } from '../requests/appointment.js';
+import { CONTACT_PREFERENCE_LABELS, type ContactPreference, type RequestSource } from './review.constants.js';
 import { dispatchNotification, dispatchToAdmins } from '../notifications/notification.publisher.js';
 
 /**
@@ -13,12 +16,27 @@ interface RequestRef {
   number: string;
   owner: { toString(): string };
   profile?: { fullName?: string | null | undefined } | null | undefined;
+  source?: string | null | undefined;
+  service?: { title: string } | null | undefined;
+  contactPreference?: string | null | undefined;
 }
 
 interface Extra {
   offerVersion?: number;
   fileKind?: string;
+  /** Page and appointment sent with an admin message. */
+  destination?: StoredDestination;
+  appDestination?: StoredDestination;
+  appointment?: Appointment;
 }
+
+const contextOf = (request: RequestRef) => ({
+  id: request._id.toString(),
+  number: request.number,
+  source: (request.source ?? 'documents') as RequestSource,
+  ...(request.service?.title && { serviceTitle: request.service.title }),
+  ...(request.contactPreference && { contactLabel: CONTACT_PREFERENCE_LABELS[request.contactPreference as ContactPreference] }),
+});
 
 /** Notifies the request owner. */
 export function notifyCustomer(request: RequestRef, type: ReviewNotificationType, eventKey: string, extra: Extra = {}): void {
@@ -26,7 +44,7 @@ export function notifyCustomer(request: RequestRef, type: ReviewNotificationType
     userId: request.owner.toString(),
     type,
     eventKey,
-    review: { id: request._id.toString(), number: request.number, audience: 'customer', ...extra },
+    review: { ...contextOf(request), audience: 'customer', ...extra },
   });
 }
 
@@ -37,6 +55,6 @@ export function notifyAdmins(request: RequestRef, type: ReviewNotificationType, 
     type,
     eventKey,
     at: new Date(),
-    review: { id: request._id.toString(), number: request.number, audience: 'admin', ...(customerName && { customerName }), ...extra },
+    review: { ...contextOf(request), audience: 'admin', ...(customerName && { customerName }), ...extra },
   });
 }

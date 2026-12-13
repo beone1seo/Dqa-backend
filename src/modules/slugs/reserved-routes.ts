@@ -24,6 +24,7 @@ export const RESERVED_PAGE_SLUGS: ReadonlySet<string> = new Set([
   'notifications',
   'contact',
   'messages',
+  'requests',
   'services',
   'health-check',
   'admin',

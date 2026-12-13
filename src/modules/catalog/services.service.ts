@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { HealthCheckQuestionModel, HealthCheckSettingsModel, type OptionLean } from '../health-check/health-check.model.js';
+import { removeQuestionnairesOf, servicesWithQuestionnaire } from '../questionnaires/questionnaire.model.js';
 import { DEFAULT_SERVICE_ICON } from './service-icons.js';
 import { ServiceModel, type ServiceLean, type ServiceVisualType } from './service.model.js';
 import type { CreateServiceInput, ReorderServicesInput, UpdateServiceInput } from './services.validation.js';
@@ -45,6 +46,8 @@ export interface PublicServiceNode {
   keywords: string;
   /** Main services only: shown on Home. */
   showOnHome: boolean;
+  /** The page guides the customer through questions (GET /api/services/:id/questionnaire). */
+  hasQuestionnaire: boolean;
   /** Website only (absent in responses to the mobile app). */
   seo?: { title: string; description: string; ogImageUrl: string; canonicalUrl: string; robotsIndex: boolean };
   children: PublicServiceNode[];
@@ -133,7 +136,7 @@ function childrenIndex<T extends { parent?: Types.ObjectId | null; order: number
  * (`includeSeo`); the mobile app never receives it.
  */
 export async function getPublicServiceTree(options: { includeSeo: boolean }): Promise<PublicServiceNode[]> {
-  const nodes = (await ServiceModel.find({}, PUBLIC_FIELDS).lean()) as unknown as TreeSource[];
+  const [nodes, questionnaires] = await Promise.all([ServiceModel.find({}, PUBLIC_FIELDS).lean() as unknown as Promise<TreeSource[]>, servicesWithQuestionnaire()]);
   const byParent = childrenIndex(nodes);
 
   const build = (parentKey: string, inherited: { category: string; bookingAction: string }): PublicServiceNode[] =>
@@ -161,6 +164,7 @@ export async function getPublicServiceTree(options: { includeSeo: boolean }): Pr
           bookingAction,
           keywords: node.keywords ?? '',
           showOnHome: parentKey === '' ? node.showOnHome : false,
+          hasQuestionnaire: questionnaires.has(node._id.toString()),
           ...(options.includeSeo && {
             seo: {
               title: node.seoTitle ?? '',
@@ -621,6 +625,8 @@ export async function deleteService(id: string, force: boolean): Promise<{ delet
     { key: 'default', 'emergency.action.type': 'service', 'emergency.action.service': { $in: subtree } },
     { $set: { 'emergency.action': { type: 'contact', value: '', service: null } } },
   );
+
+  await removeQuestionnairesOf(subtree);
 
   // 2. Delete the subtree, and the old addresses that led to it.
   const result = await ServiceModel.deleteMany({ _id: { $in: subtree } });

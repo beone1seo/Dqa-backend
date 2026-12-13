@@ -14,7 +14,8 @@
  *  - page:          a content page: `params.key` (stable key) and `params.path` ("/slug")
  *  - health-check:  the quick health check
  *  - link:          an external https page, `params.url` (admin campaigns only, validated on input)
- *  - review-request:       the customer's review request, `params.id` (app; the website shows the inbox)
+ *  - review-request:       the customer's request ("طلباتي"), `params.id`; `params.focus` = 'documents'
+ *                          opens its document upload
  *  - review-form:          the new review request form, optional `params.serviceId` (app)
  *  - admin-review-request: a review request in the Admin Dashboard, `params.id` (admins, website)
  *  - contact:              the contact form, optional `params.serviceId`

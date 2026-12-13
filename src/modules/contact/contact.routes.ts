@@ -37,7 +37,7 @@ import {
  *   GET    /messages                 ?search=&status=&topic=&serviceId=&page=&limit=  with counters
  *   GET    /messages/:id
  *   PATCH  /messages/:id/status      { status: new | in_progress | replied }
- *   POST   /messages/:id/replies     { body, destination? }  notifies the customer
+ *   POST   /messages/:id/replies     { body, destination?, appointment? }  notifies the customer
  *   DELETE /messages/:id
  *
  * @openapi
@@ -266,9 +266,9 @@ contactRouter.post(
  *         application/json:
  *           schema:
  *             type: object
- *             required: [body]
  *             properties:
- *               body: { type: string, minLength: 2, maxLength: 3000 }
+ *               body: { type: string, minLength: 2, maxLength: 3000, description: May be empty when the reply carries an appointment }
+ *               appointment: { $ref: '#/components/schemas/Appointment' }
  *               destination:
  *                 type: object
  *                 nullable: true

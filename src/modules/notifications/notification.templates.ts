@@ -1,3 +1,4 @@
+import { appointmentLine, MAP_LINK_LABEL, type Appointment } from '../requests/appointment.js';
 import type { NotificationDestination } from './notification-destinations.js';
 import type { ContactNotificationType, NotificationCategory, NotificationType, ReviewNotificationType } from './notification.model.js';
 
@@ -18,6 +19,8 @@ export interface NotificationContent {
   params?: Record<string, string>;
   /** Destination in the mobile app, when it differs (a screen only the app has). */
   appDestination?: StoredDestination;
+  /** Clickable https link (the map of an appointment). */
+  link?: { label: string; url: string };
   /** Inboxes it is shown in (default: website and app). */
   platforms?: ('web' | 'mobile')[];
 }
@@ -32,6 +35,15 @@ export interface ReviewTemplateContext {
   customerName?: string;
   offerVersion?: number;
   fileKind?: string;
+  /** 'questionnaire': a service request created from the questions of a service. */
+  source?: 'documents' | 'questionnaire';
+  serviceTitle?: string;
+  /** Contact method the customer chose ("مكالمة تليفونية"). */
+  contactLabel?: string;
+  /** Page chosen by the admin instead of the request (everywhere / app only), and an appointment. */
+  destination?: StoredDestination;
+  appDestination?: StoredDestination;
+  appointment?: Appointment;
 }
 
 /** Contact form notifications: the conversation, what was asked for and who it is for. */
@@ -46,6 +58,7 @@ export interface ContactTemplateContext {
   /** Customer replies: page chosen by the admin instead of the conversation (everywhere / app only). */
   destination?: StoredDestination;
   appDestination?: StoredDestination;
+  appointment?: Appointment;
 }
 
 /** Document uploads: the first document of the batch and its customer. */
@@ -69,6 +82,17 @@ const PLATFORM_LABEL = { web: 'الموقع الإلكتروني', mobile: 'تط
 /** Egypt local time, e.g. "٨ ديسمبر ٢٠٢٦، ٣:٤٥ م". */
 const formatTime = (date: Date) =>
   new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(date);
+
+/** Adds the appointment's details and its map link; the customer asked for exactly these. */
+function withAppointment(content: NotificationContent, appointment: Appointment | undefined, title?: string): NotificationContent {
+  if (!appointment) return content;
+  return {
+    ...content,
+    ...(title && { title }),
+    body: `${content.body} موعدك: ${appointmentLine(appointment)}.`.slice(0, 500),
+    ...(appointment.mapUrl && { link: { label: MAP_LINK_LABEL, url: appointment.mapUrl } }),
+  };
+}
 
 /**
  * User-facing text of each notification type (Arabic). Only safe information: no password, OTP,
@@ -148,21 +172,26 @@ function contactContent(type: ContactNotificationType, ctx: TemplateContext): No
     case 'contact_customer_replied':
       return admin('رد جديد من عميل', `أرسل العميل ${contact.customerName} رسالة جديدة في المحادثة رقم ${contact.number} بتاريخ ${when}.`);
     case 'contact_reply':
-      return {
-        category: 'contact',
-        title: 'رد جديد من فريق دقة',
-        body: `رد فريق دقة على رسالتك رقم ${contact.number}. اضغط لعرض الرد.`,
-        destination: contact.destination?.screen ?? 'contact-message',
-        params: contact.destination?.params ?? { id: contact.id },
-        ...(contact.appDestination && { appDestination: contact.appDestination }),
-      };
+      return withAppointment(
+        {
+          category: 'contact',
+          title: 'رد جديد من فريق دقة',
+          body: `رد فريق دقة على رسالتك رقم ${contact.number}. اضغط لعرض الرد.`,
+          destination: contact.destination?.screen ?? 'contact-message',
+          params: contact.destination?.params ?? { id: contact.id },
+          ...(contact.appDestination && { appDestination: contact.appDestination }),
+        },
+        contact.appointment,
+        'تم تحديد موعدك مع مكتب دقة',
+      );
   }
 }
 
 /**
  * Review request notifications. The customer only sees the request number and generic wording:
- * never message contents, prices or file names (push text can show on a lock screen). Admins also
- * see the customer's name and the date.
+ * never message contents, prices or file names (push text can show on a lock screen). An appointment
+ * is included, so the customer sees when and where at once. Admins also see the customer's name and
+ * the date. Service requests (`questionnaire`) never mention documents the customer did not send.
  */
 function reviewContent(type: ReviewNotificationType, ctx: TemplateContext): NotificationContent {
   const review = ctx.review;
@@ -170,13 +199,20 @@ function reviewContent(type: ReviewNotificationType, ctx: TemplateContext): Noti
   const ref = `رقم ${review.number}`;
   const name = review.customerName ? ` ${review.customerName}` : '';
   const when = `بتاريخ ${formatTime(ctx.at)}`;
-  const customer = (title: string, body: string): NotificationContent => ({
-    category: 'review',
-    title,
-    body,
-    destination: 'review-request',
-    params: { id: review.id },
-  });
+  const asked = review.source === 'questionnaire';
+  const service = review.serviceTitle ?? 'خدمة';
+  const customer = (title: string, body: string): NotificationContent =>
+    withAppointment(
+      {
+        category: 'review',
+        title: title.slice(0, 120),
+        body: body.slice(0, 500),
+        destination: review.destination?.screen ?? 'review-request',
+        params: review.destination?.params ?? { id: review.id },
+        ...(review.appDestination && { appDestination: review.appDestination }),
+      },
+      review.appointment,
+    );
   const admin = (title: string, body: string): NotificationContent => ({
     category: 'review',
     title,
@@ -189,6 +225,7 @@ function reviewContent(type: ReviewNotificationType, ctx: TemplateContext): Noti
   if (review.audience === 'admin') {
     switch (type) {
       case 'review_request_submitted':
+        if (asked) return admin('طلب خدمة جديد', `أرسل العميل${name} طلب خدمة «${service}» ${ref} ${when}.${review.contactLabel ? ` وسيلة التواصل: ${review.contactLabel}.` : ''}`);
         return admin('طلب مراجعة جديد', `أرسل العميل${name} طلب مراجعة مستندات جديداً ${ref} ${when}.`);
       case 'review_request_customer_replied':
         return admin('رد جديد من العميل', `أرسل العميل${name} رداً أو مستندات إضافية على الطلب ${ref} ${when}.`);
@@ -203,12 +240,21 @@ function reviewContent(type: ReviewNotificationType, ctx: TemplateContext): Noti
 
   switch (type) {
     case 'review_request_submitted':
+      if (asked) {
+        return customer(
+          'طلب حجز جديد',
+          `تم تسجيل طلبك: ${service} (${ref})${review.contactLabel ? ` – وسيلة التواصل المختارة: ${review.contactLabel}` : ''} – فريق دقة هيتواصل معاك.`,
+        );
+      }
       return customer('تم استلام طلب المراجعة', `تم استلام طلب مراجعة مستنداتك ${ref}، وسيقوم فريق دقة بمراجعته وإبلاغك بالنتيجة.`);
     case 'review_request_under_review':
+      if (asked) return customer('بدأ العمل على طلبك', `بدأ فريق دقة العمل على طلبك «${service}» ${ref}.`);
       return customer('بدأت مراجعة مستنداتك', `بدأ فريق دقة مراجعة مستنداتك (الطلب ${ref}).`);
     case 'review_request_info_required':
+      if (asked) return customer('مطلوب استكمال بيانات أو مستندات', `نحتاج إلى بيانات أو مستندات إضافية لاستكمال طلبك «${service}» ${ref}.`);
       return customer('مطلوب مستندات أو معلومات إضافية', `نحتاج إلى مستندات أو معلومات إضافية لاستكمال مراجعة طلبك ${ref}.`);
     case 'review_request_reviewed':
+      if (asked) return customer('تحديث جديد على طلبك', `انتهى فريق دقة من مراجعة طلبك «${service}» ${ref}، يمكنك الاطلاع على التفاصيل.`);
       return customer('انتهت مراجعة مستنداتك', `انتهت مراجعة طلبك ${ref}، يمكنك الاطلاع على نتيجة المراجعة.`);
     case 'review_request_offer_sent':
       return customer(
@@ -216,7 +262,7 @@ function reviewContent(type: ReviewNotificationType, ctx: TemplateContext): Noti
         `تم إرسال عرض السعر الخاص بطلبك ${ref}${review.offerVersion && review.offerVersion > 1 ? ` (الإصدار ${review.offerVersion})` : ''}، يمكنك الاطلاع عليه والرد.`,
       );
     case 'review_request_message':
-      return customer('رسالة جديدة من فريق دقة', `لديك رسالة جديدة من فريق دقة بخصوص طلبك ${ref}.`);
+      return customer(review.appointment ? 'تم تحديد موعدك مع مكتب دقة' : 'رسالة جديدة من فريق دقة', `لديك رسالة جديدة من فريق دقة بخصوص طلبك ${ref}.`);
     case 'review_request_completed':
       return customer('تم الانتهاء من طلبك', `تم الانتهاء من طلبك ${ref}. شكراً لثقتك في دقة.`);
     case 'review_request_deliverable_added':

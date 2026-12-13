@@ -5,6 +5,7 @@ import { adminPagesRouter } from '../content/content.routes.js';
 import { adminSlugsRouter } from '../slugs/slugs.routes.js';
 import { syncRedirectsAfterAdminWrites } from '../slugs/redirect-sync.js';
 import { adminContactRouter } from '../contact/contact.routes.js';
+import { adminQuestionnairesRouter } from '../questionnaires/questionnaire.routes.js';
 import { adminPricingRouter } from '../pricing/pricing.routes.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
@@ -449,6 +450,9 @@ adminRouter.use('/pricing', adminPricingRouter);
 
 // "تواصل معانا": contact details, social links and the customers' messages (modules/contact).
 adminRouter.use('/contact', adminContactRouter);
+
+// Questions, answers, messages and paths of every service (modules/questionnaires).
+adminRouter.use('/questionnaires', adminQuestionnairesRouter);
 
 adminRouter.get('/seo/pages', asyncHandler(controller.listSeoPages));
 adminRouter.put('/seo/pages/:key', validateParams(seoKeyParamsSchema), validateBody(saveSeoPageSchema), asyncHandler(controller.saveSeoPage));

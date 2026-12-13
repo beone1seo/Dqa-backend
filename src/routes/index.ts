@@ -10,6 +10,8 @@ import { pagesRouter } from '../modules/content/content.routes.js';
 import { redirectsRouter } from '../modules/slugs/slugs.routes.js';
 import { pricingRouter } from '../modules/pricing/pricing.routes.js';
 import { contactRouter } from '../modules/contact/contact.routes.js';
+import { questionnairesRouter } from '../modules/questionnaires/questionnaire.routes.js';
+import { myRequestsRouter } from '../modules/requests/my-requests.routes.js';
 import { profileRouter } from '../modules/profile/profile.routes.js';
 
 /**
@@ -28,6 +30,8 @@ apiRouter.use('/notifications', notificationsRouter);
 // The signed-in customer's own documents ("مستنداتي").
 apiRouter.use('/documents', documentsRouter);
 apiRouter.use('/review-requests', reviewsRouter);
+// "طلباتي": the customer's service requests and contact messages in one list.
+apiRouter.use('/my-requests', myRequestsRouter);
 // Public SEO settings of the website pages (GET /api/seo/pages).
 apiRouter.use('/seo', seoRouter);
 // Published content pages: من نحن, سياسة الخصوصية, الشروط والأحكام (GET /api/pages/:key).
@@ -42,3 +46,5 @@ apiRouter.use('/contact', contactRouter);
 apiRouter.use('/admin', adminRouter);
 // Public services catalogue and quick health check (GET /api/services, GET /api/health-check).
 apiRouter.use(catalogRouter);
+// Guided questions of a service (GET /api/services/:serviceId/questionnaire).
+apiRouter.use(questionnairesRouter);

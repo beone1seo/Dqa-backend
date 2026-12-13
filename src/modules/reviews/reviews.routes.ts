@@ -17,6 +17,7 @@ import {
   adminNoteSchema,
   adminOfferSchema,
   adminStatusSchema,
+  createQuestionnaireRequestSchema,
   createReviewRequestSchema,
   customerMessageSchema,
   fileDispositionQuerySchema,
@@ -61,6 +62,15 @@ import {
  *         legalEntity: { type: string, enum: [not_established, sole_professional, llc, jsc, partnership] }
  *         transactionVolume: { type: string, enum: [just_starting, under_1m, from_1m_to_20m, over_20m] }
  *         accountingStatus: { type: string, enum: [no_accountant, internal_accountant, change_auditor] }
+ *     Appointment:
+ *       type: object
+ *       nullable: true
+ *       required: [date, time, location]
+ *       properties:
+ *         date: { type: string, example: '2027-01-15' }
+ *         time: { type: string, example: '15:30', description: Egypt local time (24h) }
+ *         location: { type: string, maxLength: 300 }
+ *         mapUrl: { type: string, nullable: true, description: Google Maps link }
  *     ReviewAttachment:
  *       type: object
  *       required: [id]
@@ -106,6 +116,30 @@ import {
  *       200: { description: Already created with this clientKey }
  *       404: { description: DOCUMENT_NOT_FOUND (a document is not the customer's) }
  *       409: { description: REVIEW_REQUEST_LIMIT_REACHED }
+ *       422: { description: Validation error }
+ * /review-requests/questionnaire:
+ *   post:
+ *     tags: [Review Requests]
+ *     summary: Create a service request from a finished questionnaire (idempotent per clientKey)
+ *     description: The answers are checked against the service's current questions and stored with their texts.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [clientKey, serviceId, answers, contactPreference, profile]
+ *             properties:
+ *               clientKey: { type: string, pattern: '^[A-Za-z0-9_-]{8,64}$' }
+ *               serviceId: { type: string }
+ *               answers: { type: array, items: { type: object, properties: { questionId: { type: string }, optionId: { type: string } } } }
+ *               contactPreference: { type: string, enum: [whatsapp, call, office] }
+ *               profile: { $ref: '#/components/schemas/ReviewProfile' }
+ *               description: { type: string, maxLength: 2000 }
+ *     responses:
+ *       201: { description: Created }
+ *       200: { description: Already created with this clientKey }
+ *       409: { description: QUESTIONNAIRE_UNAVAILABLE, QUESTIONNAIRE_CHANGED or QUESTIONNAIRE_INCOMPLETE }
  *       422: { description: Validation error }
  * /review-requests/summary:
  *   get:
@@ -153,6 +187,7 @@ const writes = rl.reviewWrites.ip;
 
 reviewsRouter.get('/', validateQuery(listReviewRequestsQuerySchema), asyncHandler(controller.list));
 reviewsRouter.post('/', writes, rejectOperatorInjection, validateBody(createReviewRequestSchema), asyncHandler(controller.create));
+reviewsRouter.post('/questionnaire', writes, rejectOperatorInjection, validateBody(createQuestionnaireRequestSchema), asyncHandler(controller.createFromQuestionnaire));
 reviewsRouter.get('/summary', asyncHandler(controller.summary));
 reviewsRouter.get('/profile-defaults', asyncHandler(controller.profileDefaults));
 reviewsRouter.get('/files', validateQuery(listReviewFilesQuerySchema), asyncHandler(controller.files));
@@ -193,6 +228,7 @@ reviewsRouter.get('/:id/files/:fileId', rl.documentFiles.ip, validateParams(requ
  *   post:
  *     tags: [Admin - Review Requests]
  *     summary: Change status along the allowed transitions (message required for info_required)
+ *     description: 'Body { status, message?, destination?, appointment? }: destination and appointment as in the contact replies.'
  *     responses:
  *       409: { description: INVALID_STATUS_TRANSITION or REVIEW_REQUEST_STATUS_CHANGED }
  * /admin/review-requests/{id}/assign:
@@ -203,6 +239,7 @@ reviewsRouter.get('/:id/files/:fileId', rl.documentFiles.ip, validateParams(requ
  *   post:
  *     tags: [Admin - Review Requests]
  *     summary: Customer-visible message (the customer is notified)
+ *     description: 'Body { body, destination?, appointment? }: destination and appointment as in the contact replies.'
  * /admin/review-requests/{id}/notes:
  *   post:
  *     tags: [Admin - Review Requests]

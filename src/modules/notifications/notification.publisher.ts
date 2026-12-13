@@ -86,6 +86,7 @@ export async function createAndDeliver(event: NotificationEvent): Promise<Publis
         ...(content.destination === 'notifications' ? { params: { id: id.toString() } } : content.params ? { params: content.params } : {}),
       },
       ...(content.appDestination && { appDestination: content.appDestination }),
+      ...(content.link && { link: content.link }),
       ...(content.platforms && { platforms: content.platforms }),
       ...(event.platform && { context: { platform: event.platform } }),
       eventKey: event.eventKey,

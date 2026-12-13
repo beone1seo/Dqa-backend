@@ -1,6 +1,7 @@
 import { dispatchNotification, dispatchToAdmins } from '../notifications/notification.publisher.js';
-import type { StoredDestination } from '../notifications/notification.templates.js';
-import { APP_ONLY_DESTINATIONS, CONTACT_TOPIC_LABELS, type ContactTopic, type ReplyDestination } from './contact.constants.js';
+import type { Appointment } from '../requests/appointment.js';
+import { notificationTarget, type ResolvedDestination } from '../requests/reply-destination.js';
+import { CONTACT_TOPIC_LABELS, type ContactTopic } from './contact.constants.js';
 
 /**
  * Contact notifications through the existing pipeline (inbox, realtime, push). Called only after
@@ -34,9 +35,8 @@ export function notifyCustomerOfReply(
   doc: ConversationRef & { owner: { toString(): string } },
   messageId: string,
   at: Date,
-  destination?: { screen: ReplyDestination; params: Record<string, string> },
+  extras: { destination?: ResolvedDestination; appointment?: Appointment } = {},
 ): void {
-  const target: StoredDestination | undefined = destination && { screen: destination.screen, params: destination.params };
   dispatchNotification({
     userId: doc.owner.toString(),
     type: 'contact_reply',
@@ -44,7 +44,8 @@ export function notifyCustomerOfReply(
     at,
     contact: {
       ...contextOf(doc, 'customer'),
-      ...(target && (APP_ONLY_DESTINATIONS.has(destination!.screen) ? { appDestination: target } : { destination: target })),
+      ...notificationTarget(extras.destination),
+      ...(extras.appointment && { appointment: extras.appointment }),
     },
   });
 }

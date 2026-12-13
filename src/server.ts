@@ -6,6 +6,7 @@ import { ensureInitialCatalogOnStartup } from './modules/catalog/catalog-seed.js
 import { ensureContentPagesOnStartup } from './modules/content/content-seed.js';
 import { ensureSeoDefaultsOnStartup } from './modules/seo/seo-defaults.js';
 import { ensureInitialPricingOnStartup } from './modules/pricing/pricing-seed.js';
+import { importReferenceContentOnStartup } from './modules/questionnaires/seed/flows-seed.js';
 import { startRedirectSync } from './modules/slugs/redirect-sync.js';
 import { checkDocumentStorage } from './modules/documents/document-storage.js';
 import { CustomerDocumentModel } from './modules/documents/document.model.js';
@@ -61,6 +62,9 @@ async function bootstrap(): Promise<void> {
   await ensureSeoDefaultsOnStartup();
   // The original price list ("أسعارنا"), inserted once; then managed in "إدارة الأسعار".
   await ensureInitialPricingOnStartup();
+  // Questionnaires of the services and the content they need, imported once. Not in development,
+  // which may use a shared database: run `npm run seed:questionnaires` there.
+  if (env.isProduction) await importReferenceContentOnStartup();
   // Website .htaccess 301 rules (only when WEBSITE_HTACCESS_PATH is set); never blocks startup.
   startRedirectSync();
 

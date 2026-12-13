@@ -61,6 +61,11 @@ export const AWAITING_CUSTOMER: readonly ReviewStatus[] = ['info_required', 'off
 
 // ---------------------------------------------------------------- request data
 
+/** How a request was created: the document review form, or the questions of a service. */
+export const REQUEST_SOURCES = ['documents', 'questionnaire'] as const;
+export type RequestSource = (typeof REQUEST_SOURCES)[number];
+export const REQUEST_SOURCE_LABELS: Record<RequestSource, string> = { documents: 'مراجعة مستندات', questionnaire: 'طلب خدمة' };
+
 /** Preferred contact method (PDF p.1 "توقيت التواصل"). */
 export const CONTACT_PREFERENCES = ['whatsapp', 'call', 'office'] as const;
 export type ContactPreference = (typeof CONTACT_PREFERENCES)[number];

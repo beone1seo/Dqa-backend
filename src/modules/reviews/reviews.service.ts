@@ -5,6 +5,7 @@ import { ServiceModel } from '../catalog/service.model.js';
 import { CustomerDocumentModel, PUBLIC_DOCUMENT_FIELDS } from '../documents/document.model.js';
 import { openDocumentFile } from '../documents/document-storage.js';
 import { isDuplicateKey } from '../notifications/notification.publisher.js';
+import { resolveAnswers } from '../questionnaires/questionnaire.service.js';
 import { UserModel } from '../users/user.model.js';
 import { notifyAdmins, notifyCustomer } from './review-notifications.js';
 import { ReviewEventModel, ReviewFileModel, ReviewMessageModel, ReviewOfferModel } from './review-records.model.js';
@@ -19,8 +20,9 @@ import {
   type ReviewEventType,
   type ReviewStatus,
 } from './review.constants.js';
-import type { AttachmentInput, CreateReviewRequestInput, CustomerMessageInput, ListReviewFilesQuery, ListReviewRequestsQuery } from './reviews.validation.js';
+import type { AttachmentInput, CreateQuestionnaireRequestInput, CreateReviewRequestInput, CustomerMessageInput, ListReviewFilesQuery, ListReviewRequestsQuery } from './reviews.validation.js';
 import {
+  answersView,
   attachedDocumentView,
   customerActions,
   customerEventView,
@@ -109,7 +111,29 @@ export async function serviceSnapshot(serviceId: string): Promise<NonNullable<Re
 
 // ---------------------------------------------------------------- create
 
-export async function createRequest(userId: string, input: CreateReviewRequestInput) {
+/** A document review request: at least one document, optionally about a service. */
+export const createRequest = (userId: string, input: CreateReviewRequestInput) =>
+  submitRequest(userId, input, async (owner, now) => {
+    await ownedDocuments(owner, input.documents);
+    const service = input.serviceId ? await serviceSnapshot(input.serviceId) : undefined;
+    return {
+      ...(service && { service }),
+      ...(input.noticeReceivedAt && { noticeReceivedAt: input.noticeReceivedAt }),
+      documents: attachmentsOf(input.documents, 'initial', now),
+    };
+  });
+
+/** A service request from a completed questionnaire: the path is checked and stored by the server. */
+export const createQuestionnaireRequest = (userId: string, input: CreateQuestionnaireRequestInput) =>
+  submitRequest(userId, input, async () => {
+    const answers = await resolveAnswers(input.serviceId, input.answers, input.contactPreference);
+    return { source: 'questionnaire', service: await serviceSnapshot(input.serviceId), answers };
+  });
+
+type SubmissionFields = Pick<CreateReviewRequestInput, 'clientKey' | 'contactPreference' | 'profile' | 'description'>;
+
+/** Shared creation: idempotency, limits, the atomic write, the audit event and the notifications. */
+async function submitRequest(userId: string, input: SubmissionFields, details: (owner: Types.ObjectId, now: Date) => Promise<Record<string, unknown>>) {
   const owner = oid(userId);
 
   // Idempotency: the same submission (retry, double tap) returns the request already created.
@@ -122,29 +146,27 @@ export async function createRequest(userId: string, input: CreateReviewRequestIn
     throw ApiError.conflict(`لديك ${MAX_OPEN_REQUESTS_PER_USER} طلبات مفتوحة. انتظر انتهاء أحدها لإرسال طلب جديد`, { code: 'REVIEW_REQUEST_LIMIT_REACHED' });
   }
 
-  await ownedDocuments(owner, input.documents);
-  const service = input.serviceId ? await serviceSnapshot(input.serviceId) : undefined;
   const now = new Date();
+  const specific = await details(owner, now);
   const number = await nextRequestNumber(now);
 
-  let request;
+  let request: ReviewRequest;
   try {
     // One atomic write: the request and all its document references.
-    request = await ReviewRequestModel.create({
+    const created = await ReviewRequestModel.create({
+      ...specific,
       number,
       owner,
       clientKey: input.clientKey,
-      ...(service && { service }),
       description: input.description ?? '',
-      ...(input.noticeReceivedAt && { noticeReceivedAt: input.noticeReceivedAt }),
       contactPreference: input.contactPreference,
       profile: compact(input.profile) as ReviewRequest['profile'],
-      documents: attachmentsOf(input.documents, 'initial', now),
       status: 'submitted',
       statusChangedAt: now,
       submittedAt: now,
       lastCustomerActivityAt: now,
     });
+    request = created.toObject() as ReviewRequest;
   } catch (error) {
     if (isDuplicateKey(error)) {
       const again = await ReviewRequestModel.findOne({ owner, clientKey: input.clientKey }).lean();
@@ -160,7 +182,7 @@ export async function createRequest(userId: string, input: CreateReviewRequestIn
     actorRole: 'customer',
     actor: owner,
     toStatus: 'submitted',
-    data: { documentCount: input.documents.length },
+    ...(request.documents.length && { data: { documentCount: request.documents.length } }),
   });
   notifyCustomer(request, 'review_request_submitted', `review:${eventId}`);
   notifyAdmins(request, 'review_request_submitted', `review:${eventId}`);
@@ -174,7 +196,7 @@ export async function listRequests(userId: string, query: ListReviewRequestsQuer
   if (query.status) filter.status = query.status;
   const [total, rows] = await Promise.all([
     ReviewRequestModel.countDocuments(filter),
-    ReviewRequestModel.find(filter, { clientKey: 0, profile: 0, assignedAdmin: 0 })
+    ReviewRequestModel.find(filter, { clientKey: 0, profile: 0, assignedAdmin: 0, answers: 0 })
       .sort({ createdAt: -1, _id: -1 })
       .skip((query.page - 1) * query.limit)
       .limit(query.limit)
@@ -200,28 +222,29 @@ export async function getSummary(userId: string) {
   };
 }
 
-/** Values to prefill the request form: the account, then the last request's company details. */
+/** Values to prefill the request form: the last request's details, then the customer's saved profile. */
 export async function getProfileDefaults(userId: string) {
   const owner = oid(userId);
   const [user, last] = await Promise.all([
-    UserModel.findById(owner, { firstName: 1, secondName: 1, thirdName: 1, phone: 1, annualTransactionVolume: 1 }).lean(),
+    UserModel.findById(owner, { firstName: 1, secondName: 1, thirdName: 1, phone: 1, annualTransactionVolume: 1, profile: 1 }).lean(),
     ReviewRequestModel.findOne({ owner }, { profile: 1, contactPreference: 1 }).sort({ createdAt: -1 }).lean(),
   ]);
   if (!user) throw ApiError.unauthorized('الحساب غير موجود، يرجى تسجيل الدخول مرة أخرى', { code: 'ACCOUNT_NOT_FOUND' });
   const previous = last?.profile;
+  const saved = user.profile;
   return {
     profile: {
       fullName: previous?.fullName ?? [user.firstName, user.secondName, user.thirdName].filter(Boolean).join(' '),
-      companyRole: previous?.companyRole ?? null,
+      companyRole: previous?.companyRole ?? saved?.companyRole ?? null,
       phone: previous?.phone ?? user.phone,
-      governorate: previous?.governorate ?? '',
+      governorate: previous?.governorate ?? (saved?.headquarters ?? '').slice(0, 60),
       area: previous?.area ?? '',
-      companyName: previous?.companyName ?? '',
+      companyName: previous?.companyName ?? saved?.companyName ?? '',
       businessActivity: previous?.businessActivity ?? '',
-      taxOffice: previous?.taxOffice ?? '',
-      legalEntity: previous?.legalEntity ?? null,
+      taxOffice: previous?.taxOffice ?? saved?.taxOffice ?? '',
+      legalEntity: previous?.legalEntity ?? saved?.legalEntity ?? null,
       transactionVolume: previous?.transactionVolume ?? user.annualTransactionVolume ?? null,
-      accountingStatus: previous?.accountingStatus ?? null,
+      accountingStatus: previous?.accountingStatus ?? saved?.accountingStatus ?? null,
     },
     contactPreference: last?.contactPreference ?? null,
   };
@@ -250,6 +273,7 @@ export async function getRequest(userId: string, id: string) {
   const visibleFileIds = new Set(fileViews.keys());
   return {
     request: { ...requestSummaryView(request), profile: profileView(request.profile), actions: customerActions(request) },
+    answers: answersView(request.answers),
     documents: request.documents.flatMap((attachment) => {
       const doc = byId.get(attachment.document.toString());
       return doc ? [attachedDocumentView(doc, attachment)] : [];

@@ -1,10 +1,13 @@
 import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
+import { BLOCK_TONES } from '../questionnaires/questionnaire.constants.js';
+import { appointmentFields } from '../requests/appointment.js';
 import {
   ACCOUNTING_STATUSES,
   COMPANY_ROLES,
   CONTACT_PREFERENCES,
   LEGAL_ENTITIES,
   OFFER_STATUSES,
+  REQUEST_SOURCES,
   REVIEW_DESCRIPTION_MAX,
   REVIEW_MAX_DOCUMENTS,
   REVIEW_STATUSES,
@@ -63,6 +66,30 @@ const profileSchema = new Schema(
   { _id: false, strict: 'throw' },
 );
 
+/**
+ * One answered question of a service questionnaire, with its texts and the message the customer saw:
+ * a later change in the Dashboard never alters what was submitted.
+ */
+const answerSchema = new Schema(
+  {
+    questionId: { type: Schema.Types.ObjectId, required: true },
+    optionId: { type: Schema.Types.ObjectId, required: true },
+    stage: { type: String, default: '' },
+    question: { type: String, required: true },
+    answer: { type: String, required: true },
+    blocks: {
+      type: [
+        new Schema(
+          { tone: { type: String, enum: BLOCK_TONES, required: true }, title: { type: String, default: '' }, text: { type: String, default: '' }, items: { type: [String], default: [] } },
+          { _id: false, strict: 'throw' },
+        ),
+      ],
+      default: [],
+    },
+  },
+  { _id: false, strict: 'throw' },
+);
+
 const reviewRequestSchema = new Schema(
   {
     /** Human reference shown to customers and admins, e.g. "DQA-2026-00042". */
@@ -84,6 +111,12 @@ const reviewRequestSchema = new Schema(
       default: undefined,
       immutable: true,
     },
+    /** 'questionnaire' = created from the questions of a service. Older requests: documents. */
+    source: { type: String, enum: REQUEST_SOURCES, default: 'documents', immutable: true },
+    /** The customer's path through the questions, in order. */
+    answers: { type: [answerSchema], default: undefined, immutable: true },
+    /** Latest appointment the team gave (earlier ones stay in their messages). */
+    appointment: { type: appointmentFields, default: undefined },
     description: { type: String, trim: true, maxlength: REVIEW_DESCRIPTION_MAX, default: '' },
     /** Date a tax / insurance notice was received (30-day appeal windows in the PDF). */
     noticeReceivedAt: { type: Date, default: undefined },

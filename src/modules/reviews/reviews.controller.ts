@@ -9,8 +9,10 @@ import type {
   AdminFileFields,
   AdminFileUpdate,
   AdminListQuery,
+  AdminMessageInput,
   AdminOfferInput,
   AdminStatusInput,
+  CreateQuestionnaireRequestInput,
   CreateReviewRequestInput,
   CustomerMessageInput,
   ListReviewFilesQuery,
@@ -29,6 +31,11 @@ export async function create(req: Request, res: Response) {
   const result = await reviews.createRequest(userId(res), req.body as CreateReviewRequestInput);
   if (result.created) ApiResponse.created(res, { request: result.request }, 'تم إرسال طلب المراجعة');
   else ApiResponse.success(res, { request: result.request }, 'تم إرسال طلب المراجعة');
+}
+
+export async function createFromQuestionnaire(req: Request, res: Response) {
+  const result = await reviews.createQuestionnaireRequest(userId(res), req.body as CreateQuestionnaireRequestInput);
+  ApiResponse.success(res, { request: result.request }, 'تم تسجيل طلبك بنجاح، فريق دقة هيتواصل معاك.', result.created ? 201 : 200);
 }
 
 export async function list(_req: Request, res: Response) {
@@ -105,7 +112,7 @@ export async function adminAssign(req: Request, res: Response) {
 }
 
 export async function adminMessage(req: Request, res: Response) {
-  ApiResponse.success(res, await admin.sendMessage(adminId(res), params(res).id, (req.body as { body: string }).body), 'تم إرسال الرسالة للعميل');
+  ApiResponse.success(res, await admin.sendMessage(adminId(res), params(res).id, req.body as AdminMessageInput), 'تم إرسال الرسالة للعميل');
 }
 
 export async function adminNote(req: Request, res: Response) {

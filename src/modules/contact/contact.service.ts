@@ -4,27 +4,24 @@ import { isEmailConfigured, sendEmail } from '../../services/email/email.service
 import { ApiError } from '../../utils/ApiError.js';
 import { createLogger, serializeError } from '../../utils/logger.js';
 import { toAsciiDigits } from '../auth/auth.rules.js';
-import { ServiceModel } from '../catalog/service.model.js';
-import { serviceLinkParams } from '../notifications/destination-links.js';
 import { isDuplicateKey } from '../notifications/notification.publisher.js';
 import { REVIEW_STATUS_LABELS, type ReviewStatus } from '../reviews/review.constants.js';
 import { ReviewRequestModel } from '../reviews/review-request.model.js';
 import { oid, serviceSnapshot } from '../reviews/reviews.service.js';
+import { APPOINTMENT_DEFAULT_BODY, appointmentView, storedAppointment, type Appointment } from '../requests/appointment.js';
+import { destinationView, resolveDestination } from '../requests/reply-destination.js';
 import { UserModel } from '../users/user.model.js';
 import {
-  APP_ONLY_DESTINATIONS,
   CONTACT_LIMITS,
   CONTACT_STATUS_LABELS,
   CONTACT_STATUSES,
   CONTACT_TOPIC_LABELS,
-  REPLY_DESTINATION_LABELS,
   type ContactStatus,
   type ContactTopic,
-  type ReplyDestination,
 } from './contact.constants.js';
 import { ContactMessageModel, nextContactNumber, type ContactMessage } from './contact.model.js';
 import { notifyAdminsOfContact, notifyCustomerOfReply } from './contact-notifications.js';
-import type { AdminReplyInput, CreateContactMessageInput, ListContactMessagesQuery, ListOwnMessagesQuery, ReplyDestinationInput } from './contact.validation.js';
+import type { AdminReplyInput, CreateContactMessageInput, ListContactMessagesQuery, ListOwnMessagesQuery } from './contact.validation.js';
 
 /**
  * Contact messages and their conversations.
@@ -44,18 +41,8 @@ const conversationFull = () =>
 type Entry = ContactMessage['messages'][number] & { _id: Types.ObjectId };
 const entries = (doc: ContactMessage) => doc.messages as unknown as Entry[];
 
-const paramsOf = (params: unknown): Record<string, string> =>
-  params instanceof Map ? (Object.fromEntries(params) as Record<string, string>) : { ...((params ?? {}) as Record<string, string>) };
-
-const destinationView = (entry: Entry) =>
-  entry.destination
-    ? {
-        screen: entry.destination.screen,
-        params: paramsOf(entry.destination.params),
-        label: entry.destination.label,
-        appOnly: APP_ONLY_DESTINATIONS.has(entry.destination.screen as ReplyDestination),
-      }
-    : null;
+/** The last appointment given in the conversation. */
+const latestAppointment = (doc: ContactMessage) => appointmentView(entries(doc).findLast((entry) => entry.appointment)?.appointment);
 
 const summary = (doc: ContactMessage) => ({
   id: doc._id.toString(),
@@ -69,6 +56,7 @@ const summary = (doc: ContactMessage) => ({
   lastMessageAt: doc.lastMessageAt.toISOString(),
   lastAuthor: doc.lastAuthor === 'admin' ? ('team' as const) : ('customer' as const),
   preview: (entries(doc).at(-1)?.body ?? '').slice(0, 160),
+  appointment: latestAppointment(doc),
 });
 
 /** What the customer sees: never which admin replied. */
@@ -79,7 +67,8 @@ const customerDetail = (doc: ContactMessage) => ({
       id: entry._id.toString(),
       author: entry.author === 'admin' ? ('team' as const) : ('customer' as const),
       body: entry.body,
-      destination: destinationView(entry),
+      destination: destinationView(entry.destination),
+      appointment: appointmentView(entry.appointment),
       createdAt: entry.createdAt.toISOString(),
     })),
   },
@@ -244,7 +233,8 @@ async function adminDetail(doc: ContactMessage) {
         author: entry.author,
         authorName: entry.author === 'admin' ? (names.get(entry.admin?.toString() ?? '') ?? 'فريق دقة') : doc.name,
         body: entry.body,
-        destination: destinationView(entry),
+        destination: destinationView(entry.destination),
+        appointment: appointmentView(entry.appointment),
         emailDelivery: entry.emailDelivery ?? null,
         createdAt: entry.createdAt.toISOString(),
       })),
@@ -273,30 +263,6 @@ export async function changeStatus(id: string, status: ContactStatus) {
   return adminDetail(doc);
 }
 
-interface ResolvedDestination {
-  screen: ReplyDestination;
-  params: Record<string, string>;
-  label: string;
-}
-
-/** Checks the chosen destination and turns it into stored, id-based link parameters. */
-async function resolveDestination(doc: ContactMessage, input: ReplyDestinationInput): Promise<ResolvedDestination> {
-  if (!doc.owner) throw ApiError.validation({ destination: 'إضافة وجهة متاحة للعملاء المسجلين فقط' });
-  const label = REPLY_DESTINATION_LABELS[input.screen];
-  if ('requestId' in input) {
-    // Only this customer's own requests: a link never points to someone else's record.
-    const request = await ReviewRequestModel.findOne({ _id: oid(input.requestId), owner: doc.owner }, { number: 1 }).lean();
-    if (!request) throw ApiError.validation({ destination: 'طلب المراجعة غير موجود لدى هذا العميل' });
-    return { screen: input.screen, params: { id: request._id.toString() }, label: `${label} ${request.number}` };
-  }
-  if ('serviceId' in input && input.serviceId) {
-    const service = await ServiceModel.findOne({ _id: oid(input.serviceId), isActive: true }, { title: 1 }).lean();
-    if (!service) throw ApiError.validation({ destination: 'الخدمة غير موجودة أو غير مفعّلة' });
-    return { screen: input.screen, params: await serviceLinkParams({ serviceId: input.serviceId }), label: `${label}: ${service.title}`.slice(0, 200) };
-  }
-  return { screen: input.screen, params: {}, label };
-}
-
 /**
  * The team's reply: stored in the conversation (status "تم الرد"), then the customer is notified in
  * their inbox. A guest has no inbox: the reply is emailed when an address was given and email is
@@ -304,13 +270,15 @@ async function resolveDestination(doc: ContactMessage, input: ReplyDestinationIn
  */
 export async function adminReply(adminId: string, id: string, input: AdminReplyInput) {
   const before = await findForAdmin(id);
-  const destination = input.destination ? await resolveDestination(before, input.destination) : undefined;
+  const destination = input.destination ? await resolveDestination(before.owner, input.destination) : undefined;
+  const appointment = input.appointment ? storedAppointment(input.appointment) : undefined;
+  const body = input.body || APPOINTMENT_DEFAULT_BODY;
   const now = new Date();
   const messageId = new Types.ObjectId();
   const doc = (await ContactMessageModel.findOneAndUpdate(
     { _id: before._id, ...HAS_ROOM },
     {
-      $push: { messages: { _id: messageId, author: 'admin', admin: oid(adminId), body: input.body, ...(destination && { destination }), createdAt: now } },
+      $push: { messages: { _id: messageId, author: 'admin', admin: oid(adminId), body, ...(destination && { destination }), ...(appointment && { appointment }), createdAt: now } },
       $set: { status: 'replied', lastAuthor: 'admin', lastMessageAt: now },
     },
     { returnDocument: 'after', runValidators: true },
@@ -322,11 +290,11 @@ export async function adminReply(adminId: string, id: string, input: AdminReplyI
   log.info('Admin replied to a contact message', { adminId, number: doc.number });
 
   if (doc.owner) {
-    notifyCustomerOfReply({ ...doc, owner: doc.owner }, messageId.toString(), now, destination);
+    notifyCustomerOfReply({ ...doc, owner: doc.owner }, messageId.toString(), now, { ...(destination && { destination }), ...(appointment && { appointment }) });
     return adminDetail(doc);
   }
 
-  const emailDelivery = await emailGuest(doc, input.body);
+  const emailDelivery = await emailGuest(doc, body, appointment);
   const recorded = (await ContactMessageModel.findOneAndUpdate(
     { _id: doc._id, 'messages._id': messageId },
     { $set: { 'messages.$.emailDelivery': emailDelivery } },
@@ -335,10 +303,10 @@ export async function adminReply(adminId: string, id: string, input: AdminReplyI
   return adminDetail(recorded ?? doc);
 }
 
-async function emailGuest(doc: ContactMessage, reply: string): Promise<'sent' | 'failed' | 'none'> {
+async function emailGuest(doc: ContactMessage, reply: string, appointment?: Appointment): Promise<'sent' | 'failed' | 'none'> {
   if (!doc.email || !isEmailConfigured()) return 'none';
   try {
-    const email = buildContactReplyEmail({ name: doc.name, number: doc.number, question: entries(doc)[0]?.body ?? '', reply });
+    const email = buildContactReplyEmail({ name: doc.name, number: doc.number, question: entries(doc)[0]?.body ?? '', reply, ...(appointment && { appointment }) });
     await sendEmail({ to: doc.email, ...email, tag: 'contact_reply' });
     return 'sent';
   } catch (error) {
