@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { claimPhone, duplicateKeyErrors } from '../auth/auth.service.js';
 import { toPublicUser, UserModel, type PublicUser, type UserDocument } from '../users/user.model.js';
-import { NOT_ESTABLISHED, PROFILE_FIELDS, REQUIRED_PROFILE_FIELDS, REQUIRED_WHEN_ESTABLISHED, type ProfileField } from './profile.constants.js';
+import { PROFILE_FIELDS, REQUIRED_PROFILE_FIELDS, type ProfileField } from './profile.constants.js';
 import type { UpdateProfileInput } from './profile.validation.js';
 
 /** Own profile of the signed-in user. Every function takes the session's user id, nothing else. */
@@ -17,8 +17,7 @@ const accountNotFound = () => ApiError.unauthorized('الحساب غير موج�
 
 function toProfileView(user: UserDocument): ProfileView {
   const profile = Object.fromEntries(PROFILE_FIELDS.map((field) => [field, user.profile?.[field] ?? null])) as ProfileView['profile'];
-  const required: ProfileField[] = [...REQUIRED_PROFILE_FIELDS, ...(profile.legalEntity === NOT_ESTABLISHED ? [] : REQUIRED_WHEN_ESTABLISHED)];
-  const missingFields = required.filter((field) => !profile[field]);
+  const missingFields = REQUIRED_PROFILE_FIELDS.filter((field) => !profile[field]);
   return { user: toPublicUser(user), profile, completion: { complete: missingFields.length === 0, missingFields } };
 }
 

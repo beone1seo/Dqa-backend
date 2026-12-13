@@ -29,8 +29,5 @@ export const PROFILE_FIELDS = [
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
-/** Needed from everyone before the profile counts as complete. */
+/** Needed before the profile counts as complete (company name and tax number are optional). */
 export const REQUIRED_PROFILE_FIELDS = ['accountType', 'companyRole', 'headquarters'] as const satisfies readonly ProfileField[];
-/** Also needed, unless the business is not established yet (it has neither of them). */
-export const REQUIRED_WHEN_ESTABLISHED = ['companyName', 'taxRegistrationNumber'] as const satisfies readonly ProfileField[];
-export const NOT_ESTABLISHED = 'not_established';

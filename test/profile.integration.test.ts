@@ -127,7 +127,7 @@ describe('own profile', () => {
     assert.equal(json.data.user.email, ALICE);
     assert.equal(json.data.profile.taxRegistrationNumber, null);
     assert.equal(json.data.completion.complete, false);
-    assert.deepEqual(json.data.completion.missingFields, ['accountType', 'companyRole', 'headquarters', 'companyName', 'taxRegistrationNumber']);
+    assert.deepEqual(json.data.completion.missingFields, ['accountType', 'companyRole', 'headquarters']);
     assert.equal(JSON.stringify(json).includes('asswordHash'), false);
   });
 
@@ -163,9 +163,14 @@ describe('own profile', () => {
     assert.equal(json.data.profile.companyName, 'شركة النور للتجارة');
   });
 
-  it('a business that is not established yet needs no company name or tax number', async () => {
-    const { json } = await save(bob.session, { accountType: 'individual', companyRole: 'entrepreneur', headquarters: 'الجيزة', legalEntity: 'not_established' });
-    assert.equal(json.data.completion.complete, true);
+  it('company name and tax number are optional: missing, empty or null', async () => {
+    const details = { accountType: 'company', companyRole: 'owner', headquarters: 'الجيزة', legalEntity: 'llc' };
+    for (const optional of [{}, { companyName: '', taxRegistrationNumber: '' }, { companyName: null, taxRegistrationNumber: null }]) {
+      const { status, json } = await save(bob.session, { ...details, ...optional });
+      assert.equal(status, 200, JSON.stringify(json));
+      assert.deepEqual([json.data.profile.companyName, json.data.profile.taxRegistrationNumber], [null, null]);
+      assert.deepEqual(json.data.completion, { complete: true, missingFields: [] });
+    }
   });
 
   it('rejects invalid values per field', async () => {

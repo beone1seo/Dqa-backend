@@ -151,7 +151,7 @@ user: no user id is ever accepted, and an unknown field answers 400.
 - `GET /` → `{ user, profile, completion: { complete, missingFields } }`
 - `PATCH /`: only the fields sent are changed. Personal: `firstName`, `secondName`, `thirdName`,
   `phone`. Establishment (`null` or `''` clears an optional one): `accountType`, `companyRole`,
-  `companyName`, `taxRegistrationNumber` (9 digits), `commercialRegisterNumber`, `headquarters`,
+  `companyName` (optional), `taxRegistrationNumber` (optional, 9 digits), `commercialRegisterNumber`, `headquarters`,
   `additionalPhone`, `taxOffice`, `legalEntity`, `accountingStatus`, `annualTransactionVolume`.
 - A phone number used by another account → 409 `DUPLICATE_ACCOUNT`. The email is the verified
   sign-in and recovery address and is not editable here.
