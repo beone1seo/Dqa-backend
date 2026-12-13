@@ -90,4 +90,9 @@ export const rateLimiters = {
   reviews: { ip: limiter('reviews-ip', 15 * MINUTE, 600 * scale) },
   /** Review requests: creating, replying, adding documents, deciding on quotations. */
   reviewWrites: { ip: limiter('review-writes-ip', 60 * MINUTE, 60 * scale) },
+  /** Contact form (open to guests): submissions. */
+  contactSubmit: { ip: limiter('contact-submit-ip', 60 * MINUTE, 15 * scale) },
+  /** The customer's own conversations: reading, and follow-up messages. */
+  contact: { ip: limiter('contact-ip', 15 * MINUTE, 600 * scale) },
+  contactReplies: { ip: limiter('contact-replies-ip', 60 * MINUTE, 60 * scale) },
 };

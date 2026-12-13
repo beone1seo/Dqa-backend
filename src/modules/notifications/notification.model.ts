@@ -17,10 +17,24 @@ export const REVIEW_NOTIFICATION_TYPES = [
 ] as const;
 export type ReviewNotificationType = (typeof REVIEW_NOTIFICATION_TYPES)[number];
 
-export const NOTIFICATION_TYPES = ['account_created', 'password_reset', 'password_changed', 'new_login', 'campaign', ...REVIEW_NOTIFICATION_TYPES] as const;
+/** Contact form events (modules/contact). */
+export const CONTACT_NOTIFICATION_TYPES = ['contact_message_submitted', 'contact_customer_replied', 'contact_reply'] as const;
+export type ContactNotificationType = (typeof CONTACT_NOTIFICATION_TYPES)[number];
+
+export const NOTIFICATION_TYPES = [
+  'account_created',
+  'password_reset',
+  'password_changed',
+  'new_login',
+  'campaign',
+  ...REVIEW_NOTIFICATION_TYPES,
+  ...CONTACT_NOTIFICATION_TYPES,
+  /** Admins: a customer uploaded documents (modules/documents). */
+  'documents_uploaded',
+] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
-export const NOTIFICATION_CATEGORIES = ['account', 'security', 'announcement', 'review'] as const;
+export const NOTIFICATION_CATEGORIES = ['account', 'security', 'announcement', 'review', 'contact', 'document'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
 /** Platform an event came from, shown to the user as safe context ("from the website"). */

@@ -116,6 +116,10 @@ export async function customerDocuments(_req: Request, res: Response) {
   ApiResponse.success(res, await adminDocuments.getCustomerDocuments(res.locals.query as AdminCustomerDocumentsQuery));
 }
 
+export async function documentCustomer(_req: Request, res: Response) {
+  ApiResponse.success(res, { customer: await adminDocuments.getDocumentCustomer(idParam(res)) });
+}
+
 export async function documentFile(_req: Request, res: Response) {
   const { disposition } = res.locals.query as DocumentFileQuery;
   const adminId = String(res.locals.adminId);

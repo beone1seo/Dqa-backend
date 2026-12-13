@@ -137,8 +137,12 @@ export const ReviewRequestModel = model('ReviewRequest', reviewRequestSchema);
 const counterSchema = new Schema({ _id: { type: String, required: true }, seq: { type: Number, required: true } }, { versionKey: false, collection: 'counters' });
 const CounterModel = model('Counter', counterSchema);
 
-/** Next request number, atomic ($inc). A number lost to a failed insert is simply skipped. */
+/** Next value of a named counter, atomic ($inc). A number lost to a failed insert is simply skipped. */
+export async function nextSequence(name: string): Promise<number> {
+  const counter = await CounterModel.findOneAndUpdate({ _id: name }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' }).lean();
+  return counter!.seq;
+}
+
 export async function nextRequestNumber(at = new Date()): Promise<string> {
-  const counter = await CounterModel.findOneAndUpdate({ _id: 'review_request' }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' }).lean();
-  return `DQA-${at.getFullYear()}-${String(counter!.seq).padStart(5, '0')}`;
+  return `DQA-${at.getFullYear()}-${String(await nextSequence('review_request')).padStart(5, '0')}`;
 }

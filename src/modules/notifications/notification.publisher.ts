@@ -4,7 +4,13 @@ import { UserModel } from '../users/user.model.js';
 import { NotificationModel, toPublicNotification, visibleOn, type InboxPlatform } from './notification.model.js';
 import { publish, type UnreadCounts } from './notification.realtime.js';
 import { sendPush, type PushMessage } from './notification.sender.js';
-import { notificationContent, type AccountNotificationType, type ReviewTemplateContext } from './notification.templates.js';
+import {
+  notificationContent,
+  type AccountNotificationType,
+  type ContactTemplateContext,
+  type DocumentTemplateContext,
+  type ReviewTemplateContext,
+} from './notification.templates.js';
 
 const log = createLogger('notifications');
 
@@ -20,6 +26,10 @@ export interface NotificationEvent {
   at?: Date;
   /** Review request notifications: the request and the audience (customer or admin). */
   review?: ReviewTemplateContext;
+  /** Contact form notifications: the conversation and the audience. */
+  contact?: ContactTemplateContext;
+  /** Document upload notifications (admins). */
+  document?: DocumentTemplateContext;
 }
 
 export type PublishResult = { status: 'created'; id: string; push: 'sent' | 'skipped' | 'failed' } | { status: 'duplicate' };
@@ -54,7 +64,13 @@ async function pushAllowed(userId: Types.ObjectId): Promise<boolean> {
 export async function createAndDeliver(event: NotificationEvent): Promise<PublishResult> {
   const user = new Types.ObjectId(event.userId.toString());
   const at = event.at ?? new Date();
-  const content = notificationContent(event.type, { at, ...(event.platform && { platform: event.platform }), ...(event.review && { review: event.review }) });
+  const content = notificationContent(event.type, {
+    at,
+    ...(event.platform && { platform: event.platform }),
+    ...(event.review && { review: event.review }),
+    ...(event.contact && { contact: event.contact }),
+    ...(event.document && { document: event.document }),
+  });
   const id = new Types.ObjectId();
 
   try {
@@ -69,6 +85,7 @@ export async function createAndDeliver(event: NotificationEvent): Promise<Publis
         screen: content.destination,
         ...(content.destination === 'notifications' ? { params: { id: id.toString() } } : content.params ? { params: content.params } : {}),
       },
+      ...(content.appDestination && { appDestination: content.appDestination }),
       ...(content.platforms && { platforms: content.platforms }),
       ...(event.platform && { context: { platform: event.platform } }),
       eventKey: event.eventKey,
@@ -127,5 +144,21 @@ export function dispatchNotification(event: NotificationEvent): void {
     createAndDeliver(event).catch((error: unknown) => {
       log.error('Notification could not be created', { type: event.type, error: serializeError(error).message });
     });
+  });
+}
+
+/**
+ * The same event for every admin who can open the Dashboard (role admin, verified account: the
+ * rule of requireAdmin). Fire-and-forget like dispatchNotification. `skip`: admins not to notify.
+ */
+export function dispatchToAdmins(event: Omit<NotificationEvent, 'userId'>, skip?: (adminId: Types.ObjectId) => Promise<boolean>): void {
+  setImmediate(() => {
+    (async () => {
+      const admins = await UserModel.find({ role: 'admin', isEmailVerified: true }, { _id: 1 }).lean();
+      for (const admin of admins) {
+        if (skip && (await skip(admin._id))) continue;
+        dispatchNotification({ ...event, userId: admin._id });
+      }
+    })().catch((error: unknown) => log.error('Could not notify admins', { type: event.type, error: serializeError(error).message }));
   });
 }

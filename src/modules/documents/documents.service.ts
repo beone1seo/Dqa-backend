@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { createLogger } from '../../utils/logger.js';
+import { notifyAdminsOfUpload } from './document-notifications.js';
 import { ReviewEventModel } from '../reviews/review-records.model.js';
 import { ReviewRequestModel } from '../reviews/review-request.model.js';
 import { DOCUMENT_LOCKING_STATUSES, REVIEW_STATUS_LABELS, type ReviewStatus } from '../reviews/review.constants.js';
@@ -250,6 +251,7 @@ export async function createDocument(
       sha256: stored.sha256,
       uploadedFrom: platform,
     });
+    notifyAdminsOfUpload(userId, doc._id.toString(), doc.createdAt);
     return { ...toPublicDocument(doc), requests: [], locked: false };
   } catch (error) {
     await removeDocumentFile(stored.key);

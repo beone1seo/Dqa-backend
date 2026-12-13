@@ -98,7 +98,7 @@ async function ownedDocuments(owner: Types.ObjectId, items: AttachmentInput[]): 
 const attachmentsOf = (items: AttachmentInput[], stage: 'initial' | 'additional', at: Date) =>
   items.map((item) => ({ document: oid(item.id), stage, addedAt: at, ...(item.note ? { note: item.note } : {}) }));
 
-async function serviceSnapshot(serviceId: string): Promise<NonNullable<ReviewRequest['service']>> {
+export async function serviceSnapshot(serviceId: string): Promise<NonNullable<ReviewRequest['service']>> {
   const service = await ServiceModel.findOne({ _id: oid(serviceId), isActive: true }, { title: 1, slug: 1, ancestors: 1 }).lean();
   if (!service) throw ApiError.validation({ serviceId: 'الخدمة غير موجودة أو غير متاحة' }, 'الخدمة غير موجودة');
   const ancestors = service.ancestors?.length ? await ServiceModel.find({ _id: { $in: service.ancestors } }, { slug: 1 }).lean() : [];

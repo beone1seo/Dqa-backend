@@ -9,6 +9,7 @@ import { seoRouter } from '../modules/seo/seo.routes.js';
 import { pagesRouter } from '../modules/content/content.routes.js';
 import { redirectsRouter } from '../modules/slugs/slugs.routes.js';
 import { pricingRouter } from '../modules/pricing/pricing.routes.js';
+import { contactRouter } from '../modules/contact/contact.routes.js';
 import { profileRouter } from '../modules/profile/profile.routes.js';
 
 /**
@@ -35,6 +36,8 @@ apiRouter.use('/pages', pagesRouter);
 apiRouter.use('/redirects', redirectsRouter);
 // "أسعارنا": price list managed in the Dashboard (GET /api/pricing).
 apiRouter.use('/pricing', pricingRouter);
+// "تواصل معانا": contact details, contact form and the customer's own conversations.
+apiRouter.use('/contact', contactRouter);
 // Admin Dashboard (role admin only).
 apiRouter.use('/admin', adminRouter);
 // Public services catalogue and quick health check (GET /api/services, GET /api/health-check).

@@ -184,6 +184,14 @@ export async function getCustomerDocuments(query: AdminCustomerDocumentsQuery) {
   };
 }
 
+/** The customer a document belongs to (upload notifications carry the document id only). */
+export async function getDocumentCustomer(id: string) {
+  const doc = await CustomerDocumentModel.findById(id, { owner: 1 }).lean();
+  const user = doc && (await UserModel.findById(doc.owner, { email: 1 }).lean());
+  if (!user) throw ApiError.notFound('المستند غير موجود أو قام العميل بحذفه', { code: 'DOCUMENT_NOT_FOUND' });
+  return { email: user.email };
+}
+
 /** Any customer's document file (admins only). Each access is recorded in the server log. */
 export async function openDocumentForAdmin(adminId: string, id: string): Promise<OpenedDocument> {
   const opened = await openDocument({ _id: new Types.ObjectId(id) });

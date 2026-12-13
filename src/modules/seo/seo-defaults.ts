@@ -101,6 +101,16 @@ export const BUILT_IN_SEO_PAGES: readonly BuiltInSeoPage[] = [
     },
   },
   {
+    key: 'contact',
+    path: '/contact',
+    group: 'main',
+    label: 'تواصل معانا',
+    defaults: {
+      metaTitle: 'تواصل معانا',
+      metaDescription: 'تواصل مع مكتب دقة للمحاسبة والمراجعة: اتصل بنا، راسلنا على واتساب أو البريد الإلكتروني، أو ابعتلنا استفسارك واحجز استشارتك.',
+    },
+  },
+  {
     key: 'terms',
     path: '/terms',
     group: 'legal',

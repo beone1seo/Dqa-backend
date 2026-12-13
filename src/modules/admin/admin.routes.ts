@@ -4,6 +4,7 @@ import { adminReviewsRouter } from '../reviews/reviews.routes.js';
 import { adminPagesRouter } from '../content/content.routes.js';
 import { adminSlugsRouter } from '../slugs/slugs.routes.js';
 import { syncRedirectsAfterAdminWrites } from '../slugs/redirect-sync.js';
+import { adminContactRouter } from '../contact/contact.routes.js';
 import { adminPricingRouter } from '../pricing/pricing.routes.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
@@ -73,6 +74,7 @@ import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation
  *   GET    /documents/summary               customers and documents totals
  *   GET    /documents/customers             ?search=&sort=newest|name|documents|lastUpload&page=&limit=
  *   GET    /documents/customers/documents   ?email=&category=&page=&limit=
+ *   GET    /documents/:id/customer          whose document this is (notification links)
  *   GET    /documents/:id/file              ?disposition=inline|attachment  (read-only: no admin edit / delete)
  *
  *   GET    /notifications/config            text limits, push channels configured
@@ -87,6 +89,9 @@ import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation
  *   PUT    /seo/pages/:key                  save one page
  *   POST   /seo/pages/:key/restore-defaults back to the page's original default metadata
  *   DELETE /seo/pages/:key                  same, and removes a custom (SEO-only) page
+ *
+ *   GET|PUT /contact/settings               contact details and social links
+ *   GET    /contact/messages, /contact/messages/:id, PATCH …/status, POST …/replies, DELETE
  *
  *   GET    /slugs/check                     ?kind=service|page&slug=&exclude=  slug availability
  *   GET    /redirects                       old addresses kept for compatibility
@@ -196,6 +201,7 @@ adminRouter.get('/users/details', validateQuery(userDetailsQuerySchema), asyncHa
 adminRouter.get('/documents/summary', asyncHandler(controller.documentsSummary));
 adminRouter.get('/documents/customers', validateQuery(adminCustomersQuerySchema), asyncHandler(controller.documentCustomers));
 adminRouter.get('/documents/customers/documents', validateQuery(adminCustomerDocumentsQuerySchema), asyncHandler(controller.customerDocuments));
+adminRouter.get('/documents/:id/customer', validateParams(documentIdParamsSchema), asyncHandler(controller.documentCustomer));
 adminRouter.get(
   '/documents/:id/file',
   rl.documentFiles.ip,
@@ -440,6 +446,9 @@ adminRouter.post('/notifications/campaigns/:id/send', byId, validateBody(sendCam
 adminRouter.use('/pages', adminPagesRouter);
 // "إدارة الأسعار": pricing sections and items (public: GET /api/pricing).
 adminRouter.use('/pricing', adminPricingRouter);
+
+// "تواصل معانا": contact details, social links and the customers' messages (modules/contact).
+adminRouter.use('/contact', adminContactRouter);
 
 adminRouter.get('/seo/pages', asyncHandler(controller.listSeoPages));
 adminRouter.put('/seo/pages/:key', validateParams(seoKeyParamsSchema), validateBody(saveSeoPageSchema), asyncHandler(controller.saveSeoPage));

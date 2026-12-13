@@ -1,8 +1,13 @@
 import type { NotificationDestination } from './notification-destinations.js';
-import type { NotificationCategory, NotificationType, ReviewNotificationType } from './notification.model.js';
+import type { ContactNotificationType, NotificationCategory, NotificationType, ReviewNotificationType } from './notification.model.js';
 
 /** Account events with built-in text (admin campaigns carry their own title and body). */
 export type AccountNotificationType = Exclude<NotificationType, 'campaign'>;
+
+export interface StoredDestination {
+  screen: NotificationDestination;
+  params: Record<string, string>;
+}
 
 export interface NotificationContent {
   category: NotificationCategory;
@@ -11,6 +16,8 @@ export interface NotificationContent {
   destination: NotificationDestination;
   /** Destination parameters (ids only). */
   params?: Record<string, string>;
+  /** Destination in the mobile app, when it differs (a screen only the app has). */
+  appDestination?: StoredDestination;
   /** Inboxes it is shown in (default: website and app). */
   platforms?: ('web' | 'mobile')[];
 }
@@ -21,8 +28,30 @@ export interface ReviewTemplateContext {
   number: string;
   /** customer: the request owner; admin: the DQA team (website Admin Dashboard). */
   audience: 'customer' | 'admin';
+  /** Admin notifications name the customer. */
+  customerName?: string;
   offerVersion?: number;
   fileKind?: string;
+}
+
+/** Contact form notifications: the conversation, what was asked for and who it is for. */
+export interface ContactTemplateContext {
+  id: string;
+  number: string;
+  audience: 'customer' | 'admin';
+  customerName: string;
+  /** The requested service, or the subject of the message. */
+  subject: string;
+  isServiceRequest: boolean;
+  /** Customer replies: page chosen by the admin instead of the conversation (everywhere / app only). */
+  destination?: StoredDestination;
+  appDestination?: StoredDestination;
+}
+
+/** Document uploads: the first document of the batch and its customer. */
+export interface DocumentTemplateContext {
+  id: string;
+  customerName: string;
 }
 
 export interface TemplateContext {
@@ -31,6 +60,8 @@ export interface TemplateContext {
   /** When the event happened. */
   at: Date;
   review?: ReviewTemplateContext;
+  contact?: ContactTemplateContext;
+  document?: DocumentTemplateContext;
 }
 
 const PLATFORM_LABEL = { web: 'الموقع الإلكتروني', mobile: 'تطبيق الجوال' } as const;
@@ -73,19 +104,72 @@ export function notificationContent(type: AccountNotificationType, ctx: Template
         body: `تم تسجيل الدخول إلى حسابك${ctx.platform ? ` من ${PLATFORM_LABEL[ctx.platform]}` : ''} بتاريخ ${formatTime(ctx.at)}. إذا لم تكن أنت، غيّر كلمة المرور فوراً.`,
         destination: 'notifications',
       };
+    case 'contact_message_submitted':
+    case 'contact_customer_replied':
+    case 'contact_reply':
+      return contactContent(type, ctx);
+    case 'documents_uploaded': {
+      if (!ctx.document) throw new Error('Document notification without document context');
+      return {
+        category: 'document',
+        title: 'مستندات جديدة من عميل',
+        body: `رفع العميل ${ctx.document.customerName} مستندات جديدة بتاريخ ${formatTime(ctx.at)}.`,
+        destination: 'admin-documents',
+        params: { id: ctx.document.id },
+        platforms: ['web'],
+      };
+    }
     default:
       return reviewContent(type, ctx);
   }
 }
 
 /**
- * Review request notifications. Only the request number and generic wording: never message
- * contents, prices, file names or other customer data (push text can show on a lock screen).
+ * Contact form notifications. Admins see who wrote, about what and when; the customer only the
+ * message number. The text of the messages is never included (push text can show on a lock screen).
+ */
+function contactContent(type: ContactNotificationType, ctx: TemplateContext): NotificationContent {
+  const contact = ctx.contact;
+  if (!contact) throw new Error('Contact notification without contact context');
+  const when = formatTime(ctx.at);
+  const admin = (title: string, body: string): NotificationContent => ({
+    category: 'contact',
+    title,
+    body,
+    destination: 'admin-contact-message',
+    params: { id: contact.id },
+    platforms: ['web'],
+  });
+  switch (type) {
+    case 'contact_message_submitted':
+      return contact.isServiceRequest
+        ? admin('طلب خدمة جديد', `طلب العميل ${contact.customerName} خدمة «${contact.subject}» (رقم ${contact.number}) بتاريخ ${when}.`)
+        : admin('رسالة تواصل جديدة', `أرسل ${contact.customerName} رسالة جديدة بخصوص «${contact.subject}» (رقم ${contact.number}) بتاريخ ${when}.`);
+    case 'contact_customer_replied':
+      return admin('رد جديد من عميل', `أرسل العميل ${contact.customerName} رسالة جديدة في المحادثة رقم ${contact.number} بتاريخ ${when}.`);
+    case 'contact_reply':
+      return {
+        category: 'contact',
+        title: 'رد جديد من فريق دقة',
+        body: `رد فريق دقة على رسالتك رقم ${contact.number}. اضغط لعرض الرد.`,
+        destination: contact.destination?.screen ?? 'contact-message',
+        params: contact.destination?.params ?? { id: contact.id },
+        ...(contact.appDestination && { appDestination: contact.appDestination }),
+      };
+  }
+}
+
+/**
+ * Review request notifications. The customer only sees the request number and generic wording:
+ * never message contents, prices or file names (push text can show on a lock screen). Admins also
+ * see the customer's name and the date.
  */
 function reviewContent(type: ReviewNotificationType, ctx: TemplateContext): NotificationContent {
   const review = ctx.review;
   if (!review) throw new Error('Review notification without review context');
   const ref = `رقم ${review.number}`;
+  const name = review.customerName ? ` ${review.customerName}` : '';
+  const when = `بتاريخ ${formatTime(ctx.at)}`;
   const customer = (title: string, body: string): NotificationContent => ({
     category: 'review',
     title,
@@ -105,13 +189,13 @@ function reviewContent(type: ReviewNotificationType, ctx: TemplateContext): Noti
   if (review.audience === 'admin') {
     switch (type) {
       case 'review_request_submitted':
-        return admin('طلب مراجعة جديد', `وصل طلب مراجعة مستندات جديد ${ref}.`);
+        return admin('طلب مراجعة جديد', `أرسل العميل${name} طلب مراجعة مستندات جديداً ${ref} ${when}.`);
       case 'review_request_customer_replied':
-        return admin('رد جديد من العميل', `أرسل العميل رداً أو مستندات إضافية على الطلب ${ref}.`);
+        return admin('رد جديد من العميل', `أرسل العميل${name} رداً أو مستندات إضافية على الطلب ${ref} ${when}.`);
       case 'review_request_offer_accepted':
-        return admin('العميل وافق على عرض السعر', `وافق العميل على عرض السعر${review.offerVersion ? ` (الإصدار ${review.offerVersion})` : ''} للطلب ${ref}.`);
+        return admin('العميل وافق على عرض السعر', `وافق العميل${name} على عرض السعر${review.offerVersion ? ` (الإصدار ${review.offerVersion})` : ''} للطلب ${ref} ${when}.`);
       case 'review_request_offer_rejected':
-        return admin('العميل رفض عرض السعر', `رفض العميل عرض السعر${review.offerVersion ? ` (الإصدار ${review.offerVersion})` : ''} للطلب ${ref}.`);
+        return admin('العميل رفض عرض السعر', `رفض العميل${name} عرض السعر${review.offerVersion ? ` (الإصدار ${review.offerVersion})` : ''} للطلب ${ref} ${when}.`);
       default:
         throw new Error(`No admin text for ${type}`);
     }

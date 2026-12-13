@@ -11,7 +11,7 @@ import type { EmailAttachment } from './email.service.js';
  * preheader, so it does not appear in inbox previews or lock-screen notifications.
  */
 
-const BRAND = {
+export const BRAND = {
   name: 'دقة',
   latin: 'DQA',
   tagline: 'دقة للحلول المالية والمراجعة',
@@ -55,7 +55,7 @@ const COPY: Record<OtpPurpose, PurposeCopy> = {
 
 const SECURITY_WARNING = 'لا تشارك هذا الرمز مع أي شخص. لن يطلب منك فريق دقة رمز التحقق أبداً، لا عبر الهاتف ولا البريد الإلكتروني ولا الرسائل.';
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 

@@ -105,6 +105,8 @@ const swaggerOptions: swaggerJsdoc.Options = {
       { name: 'Admin - Documents', description: 'Customers and their documents, read-only (role admin only)' },
       { name: 'Review Requests', description: "The signed-in customer's document review requests, quotations and DQA files (strictly isolated per account)" },
       { name: 'Admin - Review Requests', description: 'Review request queue, status workflow, messages, internal notes, quotations and files (role admin only)' },
+      { name: 'Contact', description: "Contact details, the contact form (guests included) and the customer's own conversations" },
+      { name: 'Admin - Contact', description: 'Contact details, social links and customer messages (role admin only)' },
       { name: 'Admin - Notification campaigns', description: 'Admin announcements to website / app users (role admin only)' },
       { name: 'Admin - SEO', description: 'Website SEO settings per page (role admin only)' },
     ],
