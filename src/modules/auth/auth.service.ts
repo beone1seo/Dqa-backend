@@ -141,7 +141,7 @@ async function startSession(user: UserDocument, ctx: RequestContext): Promise<Au
   return { user: toPublicUser(user), tokens };
 }
 
-function duplicateKeyErrors(error: unknown): FieldErrors | null {
+export function duplicateKeyErrors(error: unknown): FieldErrors | null {
   const e = error as { code?: number; keyPattern?: Record<string, unknown> };
   if (e?.code !== 11000) return null;
   if (e.keyPattern?.email) return { email: MESSAGES.emailTaken };
@@ -162,6 +162,19 @@ async function newVerificationTicket(user: UserDocument): Promise<string> {
   user.verificationTokenHash = hashToken(token);
   await user.save();
   return token;
+}
+
+/**
+ * Makes `phone` available to the account `userId` (profile update), with the registration rules: a
+ * number held by another account is refused, unless that account is an abandoned, never verified
+ * registration, which is released.
+ */
+export async function claimPhone(phone: string, userId: Types.ObjectId): Promise<void> {
+  const holder = await UserModel.findOne({ phone, _id: { $ne: userId } });
+  if (!holder) return;
+  const releasable = !holder.isEmailVerified && Date.now() - holder.createdAt.getTime() > PENDING_PHONE_HOLD_MS;
+  if (!releasable) throw ApiError.conflict(MESSAGES.phoneTaken, { errors: { phone: MESSAGES.phoneTaken }, code: 'DUPLICATE_ACCOUNT' });
+  await UserModel.deleteOne({ _id: holder._id, isEmailVerified: false });
 }
 
 // ---------------------------------------------------------------------------

@@ -67,6 +67,9 @@ export const rateLimiters = {
   resetPassword: { ip: limiter('reset-ip', 15 * MINUTE, 10 * scale) },
   changePassword: { ip: limiter('change-password-ip', 15 * MINUTE, 10 * scale) },
   session: { ip: limiter('session-ip', 15 * MINUTE, 120 * scale) },
+  /** The signed-in user's own profile: reading, and saving changes. */
+  profile: { ip: limiter('profile-ip', 15 * MINUTE, 300 * scale) },
+  profileWrites: { ip: limiter('profile-writes-ip', 15 * MINUTE, 30 * scale) },
   pushSubscriptions: { ip: limiter('push-subscriptions-ip', 15 * MINUTE, 30 * scale) },
   /** Inbox reads and actions (badge refresh, paging, mark read / delete). */
   inbox: { ip: limiter('inbox-ip', 15 * MINUTE, 600 * scale) },

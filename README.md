@@ -145,6 +145,17 @@ refreshed at send time.
 `POST /api/admin/services/:id/seo/restore-defaults` ("عودة للوضع الافتراضي": remove the custom
 values; content and other settings untouched).
 
+**Profile – `/api/profile`** (signed-in users; guests get 401). The account is always the session's
+user: no user id is ever accepted, and an unknown field answers 400.
+
+- `GET /` → `{ user, profile, completion: { complete, missingFields } }`
+- `PATCH /`: only the fields sent are changed. Personal: `firstName`, `secondName`, `thirdName`,
+  `phone`. Establishment (`null` or `''` clears an optional one): `accountType`, `companyRole`,
+  `companyName`, `taxRegistrationNumber` (9 digits), `commercialRegisterNumber`, `headquarters`,
+  `additionalPhone`, `taxOffice`, `legalEntity`, `accountingStatus`, `annualTransactionVolume`.
+- A phone number used by another account → 409 `DUPLICATE_ACCOUNT`. The email is the verified
+  sign-in and recovery address and is not editable here.
+
 **Documents – `/api/documents`** (signed-in customers; guests get 401). The customer's own
 documents only: every query is scoped by the session's user id, and another customer's document id
 answers 404 `DOCUMENT_NOT_FOUND` exactly like a missing one. The owner is never read from the request

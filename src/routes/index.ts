@@ -9,6 +9,7 @@ import { seoRouter } from '../modules/seo/seo.routes.js';
 import { pagesRouter } from '../modules/content/content.routes.js';
 import { redirectsRouter } from '../modules/slugs/slugs.routes.js';
 import { pricingRouter } from '../modules/pricing/pricing.routes.js';
+import { profileRouter } from '../modules/profile/profile.routes.js';
 
 /**
  * Central API router, mounted at /api.
@@ -20,6 +21,8 @@ import { pricingRouter } from '../modules/pricing/pricing.routes.js';
 export const apiRouter = Router();
 
 apiRouter.use('/auth', authRouter);
+// The signed-in user's own personal and establishment details ("حسابي").
+apiRouter.use('/profile', profileRouter);
 apiRouter.use('/notifications', notificationsRouter);
 // The signed-in customer's own documents ("مستنداتي").
 apiRouter.use('/documents', documentsRouter);

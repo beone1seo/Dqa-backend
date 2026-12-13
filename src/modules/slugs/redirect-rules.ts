@@ -98,6 +98,12 @@ export async function buildRedirectRules(): Promise<RedirectRule[]> {
       if (exact.size >= MAX_RULES) break;
       if (path.startsWith(`${rule.to}/`)) await addExact('service', `${rule.from}${path.slice(rule.to.length)}`);
     }
+    // Old sub-service addresses recorded under its current address: straight to the final address
+    // (the prefix rule below would first lead to another old address: two redirects in a row).
+    for (const other of entries) {
+      if (exact.size >= MAX_RULES) break;
+      if (other.kind === 'service' && other.fromPath.startsWith(`${rule.to}/`)) await addExact('service', `${rule.from}${other.fromPath.slice(rule.to.length)}`);
+    }
     // Anything else below the old address (e.g. an old child address): same suffix under the new
     // address; the website resolves the rest. Never when a live address sits below the old one.
     if (!liveUnder(rule.from) && !prefixes.has(rule.from)) prefixes.set(rule.from, { ...rule, prefix: true });

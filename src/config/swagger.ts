@@ -97,6 +97,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
     tags: [
       { name: 'Health', description: 'Infrastructure health check' },
       { name: 'Auth', description: 'Registration, email verification, sessions and password recovery' },
+      { name: 'Profile', description: "The signed-in user's own personal and establishment details" },
       { name: 'Push subscriptions', description: 'Push destinations (open to guests)' },
       { name: 'Notifications', description: 'In-app notification inbox and preferences (signed-in users)' },
       { name: 'SEO', description: 'Public SEO settings of the website pages' },

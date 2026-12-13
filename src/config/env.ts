@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -186,6 +187,21 @@ function isInside(target: string, folder: string): boolean {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
+/** Public website origin: SITE_URL, else the first WEB_URL origin, else '' (unknown). */
+const siteUrl = (raw.SITE_URL || parseOrigins(raw.WEB_URL)[0] || '').replace(/\/+$/, '');
+
+/**
+ * Where Hostinger keeps the website's .htaccess when the API runs on the same account:
+ * /home/<user>/domains/<site domain>/public_html/.htaccess. Only a candidate, used when
+ * WEBSITE_HTACCESS_PATH is not set and only if the file exists (redirect-sync.ts).
+ */
+function defaultHtaccessPath(): string | null {
+  if (!isProduction || !siteUrl) return null;
+  const home = [APP_ROOT, os.homedir()].map((folder) => /^\/home\/[^/]+/.exec(folder)?.[0]).find(Boolean);
+  const domain = new URL(siteUrl).hostname.replace(/^www\./, '');
+  return home ? path.posix.join(home, 'domains', domain, 'public_html', '.htaccess') : null;
+}
+
 export const env = Object.freeze({
   nodeEnv: raw.NODE_ENV,
   isProduction,
@@ -196,7 +212,7 @@ export const env = Object.freeze({
   /** Allowed browser origins, parsed from the comma-separated WEB_URL. */
   webOrigins: parseOrigins(raw.WEB_URL),
   /** Public website origin (sitemap URLs): SITE_URL, else the first WEB_URL origin, else '' (unknown). */
-  siteUrl: (raw.SITE_URL || parseOrigins(raw.WEB_URL)[0] || '').replace(/\/+$/, ''),
+  siteUrl,
   /** Absolute folder for files uploaded from the Admin Dashboard (served at /uploads). */
   uploadsDir: path.resolve(raw.UPLOADS_DIR ?? 'uploads'),
 
@@ -205,6 +221,8 @@ export const env = Object.freeze({
   redirects: Object.freeze({
     /** Absolute path of the website's .htaccess, or null (rules served for the build only). Never sent to clients. */
     htaccessPath: raw.WEBSITE_HTACCESS_PATH ?? null,
+    /** Standard Hostinger location, tried when htaccessPath is null. Never sent to clients. */
+    defaultHtaccessPath: defaultHtaccessPath(),
   }),
 
   documents: Object.freeze({

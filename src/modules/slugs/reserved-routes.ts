@@ -20,6 +20,7 @@ export const RESERVED_PAGE_SLUGS: ReadonlySet<string> = new Set([
   'reset-password',
   'reset-success',
   'documents',
+  'profile',
   'notifications',
   'services',
   'health-check',

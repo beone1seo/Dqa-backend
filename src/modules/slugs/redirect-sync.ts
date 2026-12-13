@@ -18,8 +18,10 @@ import { blockHash, buildRedirectRules, renderRedirectBlock, replaceRedirectBloc
  * The write is atomic (temporary file in the same folder, then rename) and read back to verify;
  * the file is left untouched when nothing changed. Everything outside the markers is kept.
  *
- * Without WEBSITE_HTACCESS_PATH the status is "disabled": the same block is still served at
- * GET /api/redirects/htaccess and baked into dist/.htaccess by the website build.
+ * Without WEBSITE_HTACCESS_PATH the standard Hostinger location of the website is used when that
+ * file exists (env.redirects.defaultHtaccessPath). Otherwise the status is "disabled": the same
+ * block is still served at GET /api/redirects/htaccess and baked into dist/.htaccess by the website
+ * build, so a new old address answers 301 only after the next website deployment.
  *
  * The status (GET /api/admin/redirects/sync) says what really happened: "synced" only after the
  * file was written and read back with the expected block; a failure is "failed" with a reason.
@@ -66,12 +68,28 @@ const state: SyncState = {
   failure: null,
 };
 
+/** True when there is a file to look for at all (set by hand, or the standard location). */
+const syncPossible = Boolean(env.redirects.htaccessPath ?? env.redirects.defaultHtaccessPath);
+/** The standard location was found (WEBSITE_HTACCESS_PATH not set). */
+let detected = false;
+
+/** The website's .htaccess: the configured path, else the standard location if the file is there. */
+async function resolveTarget(): Promise<string | null> {
+  if (env.redirects.htaccessPath) return env.redirects.htaccessPath;
+  const candidate = env.redirects.defaultHtaccessPath;
+  const exists = candidate ? await stat(candidate).then((info) => info.isFile(), () => false) : false;
+  if (exists && !detected) log.info('Website .htaccess found at the standard hosting location: redirect rules are kept current');
+  // Found before and missing now (a deployment is replacing it): keep it, so the failure is reported.
+  detected ||= exists;
+  return detected ? candidate : null;
+}
+
 /** What admins see (GET /api/admin/redirects/sync). */
 export function getRedirectSyncState() {
   return {
     status: state.status,
-    /** True when the API writes the website's .htaccess itself (WEBSITE_HTACCESS_PATH set). */
-    configured: Boolean(env.redirects.htaccessPath),
+    /** True when the API writes the website's .htaccess itself (path set or found). */
+    configured: Boolean(env.redirects.htaccessPath) || detected,
     rules: state.rules,
     hash: state.hash,
     lastAttemptAt: state.lastAttemptAt?.toISOString() ?? null,
@@ -100,7 +118,7 @@ async function writeAtomically(target: string, content: string): Promise<void> {
 }
 
 async function syncOnce(): Promise<void> {
-  const target = env.redirects.htaccessPath;
+  const target = await resolveTarget();
   if (!target) {
     state.status = 'disabled';
     return;
@@ -167,7 +185,7 @@ let timer: NodeJS.Timeout | null = null;
 
 /** After an admin change: synchronize shortly (several quick changes make one write). */
 export function scheduleRedirectSync(): void {
-  if (!env.redirects.htaccessPath) return;
+  if (!syncPossible) return;
   state.status = 'pending';
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
@@ -179,11 +197,13 @@ export function scheduleRedirectSync(): void {
 
 /** Startup: first synchronization, then the periodic repair. */
 export function startRedirectSync(): void {
-  if (!env.redirects.htaccessPath) {
+  if (!syncPossible) {
     log.info('Website .htaccess synchronization is off (WEBSITE_HTACCESS_PATH not set): redirect rules are served for the website build');
     return;
   }
-  void runRedirectSync();
+  void runRedirectSync().then(() => {
+    if (state.status === 'disabled') log.warn('Website .htaccess not found at the standard location: set WEBSITE_HTACCESS_PATH, or old addresses answer 301 only after the next website deployment');
+  });
   setInterval(() => void runRedirectSync(), SYNC_INTERVAL_MS).unref();
 }
 

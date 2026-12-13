@@ -22,7 +22,7 @@ const text = (requiredMessage: string, max = 256) =>
     .string({ error: (issue) => (issue.input === undefined ? requiredMessage : 'قيمة غير صالحة') })
     .max(max, 'القيمة أطول من المسموح');
 
-const nameField = text('هذا الحقل مطلوب', 100)
+export const nameField = text('هذا الحقل مطلوب', 100)
   .transform(normalizeName)
   .superRefine((value, ctx) => {
     const message = nameError(value);
@@ -36,7 +36,7 @@ const emailField = text('البريد الإلكتروني مطلوب', 320)
     if (message) ctx.addIssue({ code: 'custom', message });
   });
 
-const phoneField = text('رقم الهاتف مطلوب', 32).transform((value, ctx) => {
+export const phoneField = text('رقم الهاتف مطلوب', 32).transform((value, ctx) => {
   if (!value.trim()) {
     ctx.addIssue({ code: 'custom', message: 'رقم الهاتف مطلوب' });
     return z.NEVER;

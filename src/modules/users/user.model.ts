@@ -1,5 +1,7 @@
 import { model, Schema, type InferSchemaType } from 'mongoose';
 import { ANNUAL_TRANSACTION_VOLUMES } from '../auth/auth.rules.js';
+import { ACCOUNTING_STATUSES, COMPANY_ROLES, LEGAL_ENTITIES } from '../reviews/review.constants.js';
+import { ACCOUNT_TYPES, COMMERCIAL_REGISTER_PATTERN, PROFILE_LIMITS, TAX_REGISTRATION_PATTERN } from '../profile/profile.constants.js';
 
 export const USER_ROLES = ['user', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
@@ -35,6 +37,35 @@ const userSchema = new Schema(
           termsVersion: { type: String, required: true, maxlength: 16 },
           privacyVersion: { type: String, required: true, maxlength: 16 },
           acceptedAt: { type: Date, required: true },
+        },
+        { _id: false, strict: 'throw' },
+      ),
+      default: undefined,
+    },
+
+    /**
+     * Customer and establishment details ("استكمال البيانات", requirements PDF p.24 "من أنتم").
+     * Filled in by the customer after registration (PATCH /api/profile), every field optional at
+     * database level; modules/profile computes which required ones are still missing. Absent on
+     * accounts that never completed their data.
+     */
+    profile: {
+      type: new Schema(
+        {
+          accountType: { type: String, enum: ACCOUNT_TYPES, default: undefined },
+          companyRole: { type: String, enum: COMPANY_ROLES, default: undefined },
+          companyName: { type: String, trim: true, maxlength: PROFILE_LIMITS.companyName, default: undefined },
+          /** Nine digits, stored without separators. */
+          taxRegistrationNumber: { type: String, match: TAX_REGISTRATION_PATTERN, default: undefined },
+          commercialRegisterNumber: { type: String, match: COMMERCIAL_REGISTER_PATTERN, default: undefined },
+          /** "المحافظة / عنوان المقر" */
+          headquarters: { type: String, trim: true, maxlength: PROFILE_LIMITS.headquarters, default: undefined },
+          /** Extra contact number (E.164). Not unique and never a login identifier. */
+          additionalPhone: { type: String, match: /^\+201[0125]\d{8}$/, default: undefined },
+          taxOffice: { type: String, trim: true, maxlength: PROFILE_LIMITS.taxOffice, default: undefined },
+          legalEntity: { type: String, enum: LEGAL_ENTITIES, default: undefined },
+          accountingStatus: { type: String, enum: ACCOUNTING_STATUSES, default: undefined },
+          updatedAt: { type: Date, default: undefined },
         },
         { _id: false, strict: 'throw' },
       ),
