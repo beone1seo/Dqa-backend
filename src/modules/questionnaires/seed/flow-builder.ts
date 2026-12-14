@@ -28,6 +28,15 @@ export interface SeedFlow {
   /** The first one opens the flow. */
   questions: SeedQuestion[];
 }
+/** Message boxes added later to an answer of a questionnaire that was already imported. */
+export interface SeedNotice {
+  /** Marker of this addition: handled once per database. */
+  key: string;
+  service: string;
+  /** The boxes go right after the answer's box that contains this text. */
+  after: string;
+  blocks: FlowBlock[];
+}
 /** A sub-service the reference files describe and the original catalogue does not have. */
 export interface SeedSubService {
   parent: string;

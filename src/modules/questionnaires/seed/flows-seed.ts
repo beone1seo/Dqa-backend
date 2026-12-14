@@ -3,11 +3,12 @@ import { createLogger, serializeError } from '../../../utils/logger.js';
 import { ServiceModel } from '../../catalog/service.model.js';
 import { DEFAULT_SERVICE_ICON, isServiceIcon } from '../../catalog/service-icons.js';
 import { PricingSectionModel } from '../../pricing/pricing.model.js';
-import { ServiceFlowModel, ServiceQuestionModel } from '../questionnaire.model.js';
+import { ServiceFlowModel, ServiceQuestionModel, type FlowBlock, type FlowQuestionLean } from '../questionnaire.model.js';
 import { ACCOUNTING_FLOWS } from './accounting-flows.js';
-import type { SeedFlow, SeedSubService } from './flow-builder.js';
+import { FLOW_LIMITS } from '../questionnaire.constants.js';
+import type { SeedFlow, SeedNotice, SeedSubService } from './flow-builder.js';
 import { FORMATION_FLOWS, FORMATION_SUB_SERVICES } from './formation-flows.js';
-import { INSURANCE_FLOWS } from './insurance-flows.js';
+import { INSURANCE_FLOWS, INSURANCE_NOTICES } from './insurance-flows.js';
 import { NEW_PRICING_SECTIONS } from './new-pricing.js';
 import { TAX_INSPECTION_FLOWS, TAX_INSPECTION_SUB_SERVICES } from './tax-inspection-flows.js';
 
@@ -20,7 +21,8 @@ import { TAX_INSPECTION_FLOWS, TAX_INSPECTION_SUB_SERVICES } from './tax-inspect
  *    service or price an admin later edits or deletes is never restored or overwritten;
  *  - a service that already has a questionnaire, and a sub-service or price section that already
  *    exists, are left as they are;
- *  - existing services, questions, prices and customers are never modified.
+ *  - existing services, prices and customers are never modified; an existing question only ever gains
+ *    the message boxes of a later notice (`SeedNotice`), once, next to the text they belong to.
  */
 
 const log = createLogger('questionnaire-seed');
@@ -36,6 +38,10 @@ export interface FlowSeedOutcome {
   flows: string[];
   questions: number;
   prices: string[];
+  /** Notices added to questionnaires that were imported before them. */
+  notices: string[];
+  /** Notices whose text to stand next to was not found (an admin reworded or removed it). */
+  unplaced: string[];
   /** Flows whose service no longer exists under its original address (nothing imported for them). */
   missing: string[];
 }
@@ -99,6 +105,35 @@ async function importFlow(flow: SeedFlow): Promise<'imported' | 'kept' | 'missin
   return 'imported';
 }
 
+const blockText = (block: FlowBlock) => [block.title, block.text, ...(block.items ?? [])].join('\n');
+
+/**
+ * Adds a notice next to its text in an existing questionnaire. Nothing else of the answer changes, and
+ * the boxes are ordinary ones afterwards: the admin edits, moves or deletes them in the Dashboard.
+ */
+async function importNotice(notice: SeedNotice): Promise<'imported' | 'kept' | 'missing'> {
+  const service = await ServiceModel.findOne({ slug: notice.service }, { _id: 1 }).lean();
+  if (!service) return 'missing';
+  const questions = (await ServiceQuestionModel.find({ service: service._id }).lean()) as unknown as FlowQuestionLean[];
+  for (const question of questions) {
+    for (const option of question.options) {
+      const blocks = option.blocks ?? [];
+      const index = blocks.findIndex((block) => blockText(block).includes(notice.after));
+      if (index < 0) continue;
+      const added = notice.blocks.filter((block) => !blocks.some((existing) => existing.text === block.text));
+      if (!added.length) return 'kept';
+      if (blocks.length + added.length > FLOW_LIMITS.blocks) return 'missing';
+      // Only while the answer is still as it was read: an admin's edit at the same moment is never mixed up.
+      const { modifiedCount } = await ServiceQuestionModel.updateOne(
+        { _id: question._id, updatedAt: question.updatedAt, 'options._id': option._id },
+        { $push: { 'options.$.blocks': { $each: added, $position: index + 1 } } },
+      );
+      return modifiedCount ? 'imported' : 'missing';
+    }
+  }
+  return 'missing';
+}
+
 async function importPriceSection(section: (typeof NEW_PRICING_SECTIONS)[number]): Promise<'imported' | 'kept'> {
   if (await PricingSectionModel.exists({ title: section.title })) return 'kept';
   const last = await PricingSectionModel.findOne({}, { order: 1 }).sort({ order: -1 }).lean();
@@ -112,7 +147,7 @@ async function importPriceSection(section: (typeof NEW_PRICING_SECTIONS)[number]
 }
 
 export async function importReferenceContent(): Promise<FlowSeedOutcome> {
-  const outcome: FlowSeedOutcome = { services: [], flows: [], questions: 0, prices: [], missing: [] };
+  const outcome: FlowSeedOutcome = { services: [], flows: [], questions: 0, prices: [], notices: [], unplaced: [], missing: [] };
   for (const item of SEED_SUB_SERVICES) {
     if ((await once(`service:${item.service.slug}`, () => importSubService(item))) === 'imported') outcome.services.push(item.service.title);
   }
@@ -122,6 +157,11 @@ export async function importReferenceContent(): Promise<FlowSeedOutcome> {
       outcome.flows.push(flow.service);
       outcome.questions += flow.questions.length;
     } else if (status === 'missing') outcome.missing.push(flow.service);
+  }
+  for (const notice of INSURANCE_NOTICES) {
+    const status = await once(`notice:${notice.key}`, () => importNotice(notice));
+    if (status === 'imported') outcome.notices.push(notice.key);
+    else if (status === 'missing') outcome.unplaced.push(notice.key);
   }
   // Only next to an existing price list: a fresh database gets its original one first.
   if (await PricingSectionModel.exists({})) {
@@ -139,6 +179,8 @@ export async function importReferenceContentOnStartup(): Promise<void> {
     if (outcome.services.length || outcome.flows.length || outcome.prices.length) {
       log.info('Reference content imported', { services: outcome.services.length, flows: outcome.flows.length, questions: outcome.questions, prices: outcome.prices.length });
     }
+    if (outcome.notices.length) log.info('Notices added to existing questionnaires', { notices: outcome.notices.join(', ') });
+    if (outcome.unplaced.length) log.warn('Notices without their text: add them in the Dashboard', { notices: outcome.unplaced.join(', ') });
     if (outcome.missing.length) log.warn('Questionnaires without a matching service', { slugs: outcome.missing.join(', ') });
   } catch (error) {
     log.error('Reference content import failed', { error: serializeError(error) });

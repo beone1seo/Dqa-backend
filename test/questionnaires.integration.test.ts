@@ -204,6 +204,85 @@ describe('service questionnaires', () => {
       assert.equal(await PricingSectionModel.countDocuments({ title: 'خدمات الثروة العقارية' }), 0);
     });
 
+    it('adds the social insurance notices once to a questionnaire imported before them', async () => {
+      const service = await idOf('manage-insurance-file');
+      const imports = mongoose.connection.collection<{ _id: string }>('content_imports');
+      const marker = { _id: 'notice:insurance-january-limits' };
+      const read = async () => {
+        const question = (await ServiceQuestionModel.findOne({ service }).lean()) as any;
+        return { question, option: question.options.find((item: any) => item.label.includes('استمارة (2)')) };
+      };
+      const isNotice = (block: any) => block.tone === 'legal';
+
+      // A new import has both, right after the box with the January limits and rates.
+      const fresh = await read();
+      assert.deepEqual(fresh.option.blocks.map((block: any) => block.tone), ['warning', 'result', 'legal', 'legal', 'help']);
+      // The office's exact wording, with nothing added.
+      const exact = [
+        'عند ذكر الحد الأدنى والأقصى لأجر الاشتراك التأميني في شهر يناير، أضف تنويهاً صريحاً بأن القانون يلزم بزيادة الحدين الأدنى والأقصى بنسبة 15% سنوياً في أول يناير من كل عام وفقاً لقانون التأمينات 148 لسنة 2019 (بما يشمل زيادة يناير 2026 ويناير 2027 القادمة).',
+        'ومراعاة تطبيق الزيادة الدورية لنسبة الاشتراكات التأمينية بواقع 1% كل 7 سنوات وفقاً للمادة (19) من القانون (تُقسم مناصفة بواقع 0.5% على صاحب العمل و0.5% على العامل، وتبدأ أول زيادة في 1 يناير 2027).',
+      ];
+      const asBoxes = (texts: string[]) => texts.map((text) => ({ tone: 'legal', title: '', text, items: [] }));
+      assert.deepEqual(fresh.option.blocks.slice(2, 4), asBoxes(exact));
+      assert.match(fresh.option.blocks[1].items[0], /الحد الأدنى لأجر الاشتراك 3,200/);
+
+      // The live state before this change, with a text the admin edited.
+      const edited = 'نص عدله المشرف';
+      const strip = async () => {
+        const { question, option } = await read();
+        await ServiceQuestionModel.updateOne({ _id: question._id, 'options._id': option._id }, { $set: { 'options.$.blocks': option.blocks.filter((block: any) => !isNotice(block)) } });
+      };
+      await strip();
+      await ServiceQuestionModel.updateOne({ _id: fresh.question._id, 'options._id': fresh.option._id }, { $set: { 'options.$.blocks.0.text': edited } });
+      const before = await read();
+      await imports.deleteOne(marker);
+
+      const outcome = await importReferenceContent();
+      assert.deepEqual([outcome.notices, outcome.unplaced, outcome.flows], [['insurance-january-limits'], [], []]);
+      const after = await read();
+      assert.equal(after.option.blocks[0].text, edited);
+      assert.deepEqual(after.option.blocks.slice(2, 4), fresh.option.blocks.slice(2, 4));
+      // Nothing else of the question changed.
+      const rest = ({ updatedAt, ...question }: any) => ({ ...question, options: question.options.map((item: any) => ({ ...item, blocks: item.blocks.filter((block: any) => !isNotice(block)) })) });
+      assert.deepEqual(rest(after.question), rest(before.question));
+
+      // The Dashboard shows them, and customers get the same boxes.
+      const detail = (await call(`/api/admin/questionnaires/${service}`, { as: admin.session })).json!.data;
+      const shown = detail.questions[0].options.find((item: any) => item.label.includes('استمارة (2)'));
+      assert.equal(shown.blocks.filter(isNotice).length, 2);
+      const customer = (await flowOf('manage-insurance-file')).questions[0].options.find((item: any) => item.label.includes('استمارة (2)'));
+      assert.deepEqual(customer.blocks, shown.blocks);
+      assert.deepEqual(customer.blocks.slice(2, 4), asBoxes(exact));
+
+      // Edited from the Dashboard (the editor sends the question's answers): saved and shown to customers.
+      const payload = (texts: string[]) => ({
+        options: detail.questions[0].options.map(({ action, ...item }: any) => ({
+          ...item,
+          blocks: item.id === shown.id ? [...item.blocks.slice(0, 2), ...asBoxes(texts), ...item.blocks.slice(4)] : item.blocks,
+          action: { type: action.type, ...(action.questionId && { questionId: action.questionId }), ...(action.serviceId && { serviceId: action.serviceId }) },
+        })),
+      });
+      const save = (texts: string[]) => call(`/api/admin/questionnaires/${service}/questions/${detail.questions[0].id}`, { method: 'PATCH', as: admin.session, body: payload(texts) });
+      const saved = await save(['تنويه معدل', exact[1]!]);
+      assert.equal(saved.status, 200, JSON.stringify(saved.json));
+      const reread = (await flowOf('manage-insurance-file')).questions[0].options.find((item: any) => item.id === shown.id);
+      assert.deepEqual(reread.blocks.slice(2, 4), asBoxes(['تنويه معدل', exact[1]!]));
+      assert.deepEqual((await importReferenceContent()).notices, [], 'an edited notice is never added again');
+
+      // Deleted by the admin: never restored.
+      await strip();
+      assert.deepEqual((await importReferenceContent()).notices, []);
+      assert.equal((await read()).option.blocks.filter(isNotice).length, 0);
+
+      // The text it belongs to is gone: reported, nothing is changed.
+      await imports.deleteOne(marker);
+      const { question, option } = await read();
+      await ServiceQuestionModel.updateOne({ _id: question._id, 'options._id': option._id }, { $set: { 'options.$.blocks': [] } });
+      assert.deepEqual((await importReferenceContent()).unplaced, ['insurance-january-limits']);
+      assert.deepEqual((await read()).option.blocks, []);
+      await ServiceQuestionModel.updateOne({ _id: question._id, 'options._id': option._id }, { $set: { 'options.$.blocks': fresh.option.blocks } });
+    });
+
     it('marks the services that have questions in the public tree', async () => {
       const tree = (await call('/api/services')).json!.data;
       const formation = tree.services.find((node: any) => node.slug === 'company-formation');

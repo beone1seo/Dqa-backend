@@ -1,6 +1,21 @@
-import { help, legal, outcome, result, warn, type SeedFlow } from './flow-builder.js';
+import { help, legal, outcome, result, warn, type SeedFlow, type SeedNotice } from './flow-builder.js';
 
 /** Service 6 of the reference file: social insurance and the labour office. */
+
+// Both texts are the office's exact wording: do not reword them.
+const WAGE_LIMITS_NOTICE = legal(
+  '',
+  'عند ذكر الحد الأدنى والأقصى لأجر الاشتراك التأميني في شهر يناير، أضف تنويهاً صريحاً بأن القانون يلزم بزيادة الحدين الأدنى والأقصى بنسبة 15% سنوياً في أول يناير من كل عام وفقاً لقانون التأمينات 148 لسنة 2019 (بما يشمل زيادة يناير 2026 ويناير 2027 القادمة).',
+);
+const CONTRIBUTION_RATE_NOTICE = legal(
+  '',
+  'ومراعاة تطبيق الزيادة الدورية لنسبة الاشتراكات التأمينية بواقع 1% كل 7 سنوات وفقاً للمادة (19) من القانون (تُقسم مناصفة بواقع 0.5% على صاحب العمل و0.5% على العامل، وتبدأ أول زيادة في 1 يناير 2027).',
+);
+
+/** Added once to the questionnaires imported before these notices existed (a new import already has them). */
+export const INSURANCE_NOTICES: SeedNotice[] = [
+  { key: 'insurance-january-limits', service: 'manage-insurance-file', after: 'الحد الأدنى لأجر الاشتراك', blocks: [WAGE_LIMITS_NOTICE, CONTRIBUTION_RATE_NOTICE] },
+];
 
 export const INSURANCE_FLOWS: SeedFlow[] = [
   {
@@ -83,6 +98,8 @@ export const INSURANCE_FLOWS: SeedFlow[] = [
                 'زيادة نسب الاشتراك: زيادة تأمين الشيخوخة بنسبة 1% مناصفة (لتصبح إجمالي حصة صاحب العمل 19.25% وحصة العامل 11.5%).',
                 'الحد الأدنى للأجور بالقطاع الخاص: 8,500 جنيه شهرياً، وبحد أدنى للعلاوة الدورية 350 جنيهاً.',
               ),
+              WAGE_LIMITS_NOTICE,
+              CONTRIBUTION_RATE_NOTICE,
               help('يتولى مكتب دقة إعداد وتقديم استمارة (2) تأمينات إلكترونياً في شهر يناير وتحديث هياكل الأجور لتجنب أي فروق فحص أو غرامات.'),
             ],
           },
