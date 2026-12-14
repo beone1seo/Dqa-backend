@@ -79,6 +79,8 @@ export const rateLimiters = {
   inboxStream: { ip: limiter('inbox-stream-ip', 15 * MINUTE, 120 * scale) },
   /** Public service catalogue and health-check flow (read-only, loaded on every app / site visit). */
   catalog: { ip: limiter('catalog-ip', 15 * MINUTE, 900 * scale) },
+  /** Calculator results (public, guests included): one request per "احسب". */
+  calculate: { ip: limiter('calculate-ip', 15 * MINUTE, 300 * scale) },
   /** Admin Dashboard API (signed-in admins only). */
   admin: { ip: limiter('admin-ip', 15 * MINUTE, 1500 * scale) },
   adminUploads: { ip: limiter('admin-uploads-ip', 60 * MINUTE, 60 * scale) },

@@ -13,6 +13,7 @@ import { contactRouter } from '../modules/contact/contact.routes.js';
 import { questionnairesRouter } from '../modules/questionnaires/questionnaire.routes.js';
 import { myRequestsRouter } from '../modules/requests/my-requests.routes.js';
 import { profileRouter } from '../modules/profile/profile.routes.js';
+import { calculatorsRouter } from '../modules/calculators/calculator.routes.js';
 
 /**
  * Central API router, mounted at /api.
@@ -40,6 +41,8 @@ apiRouter.use('/pages', pagesRouter);
 apiRouter.use('/redirects', redirectsRouter);
 // "أسعارنا": price list managed in the Dashboard (GET /api/pricing).
 apiRouter.use('/pricing', pricingRouter);
+// "الآلة الحاسبة": tax calculators, financial advisor and references (GET /api/calculators).
+apiRouter.use('/calculators', calculatorsRouter);
 // "تواصل معانا": contact details, contact form and the customer's own conversations.
 apiRouter.use('/contact', contactRouter);
 // Admin Dashboard (role admin only).

@@ -101,6 +101,24 @@ export const BUILT_IN_SEO_PAGES: readonly BuiltInSeoPage[] = [
     },
   },
   {
+    key: 'calculator',
+    path: '/calculator',
+    group: 'main',
+    label: 'الآلة الحاسبة',
+    defaults: {
+      metaTitle: 'الآلة الحاسبة',
+      metaDescription: 'الحاسبات الضريبية والمستشار المالي والمراجع المالية والضريبية من مكتب دقة للحلول المالية والمراجعة.',
+    },
+  },
+  {
+    key: 'calculator-pages',
+    path: '/calculator/*',
+    group: 'main',
+    label: 'صفحات الآلة الحاسبة',
+    note: 'تنطبق على صفحات الحاسبات الضريبية والمستشار المالي والمراجع.',
+    defaults: { metaTitle: 'الآلة الحاسبة', metaDescription: 'الحاسبات الضريبية والمستشار المالي والمراجع المالية والضريبية من مكتب دقة.' },
+  },
+  {
     key: 'contact',
     path: '/contact',
     group: 'main',

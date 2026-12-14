@@ -7,6 +7,7 @@ import { syncRedirectsAfterAdminWrites } from '../slugs/redirect-sync.js';
 import { adminContactRouter } from '../contact/contact.routes.js';
 import { adminQuestionnairesRouter } from '../questionnaires/questionnaire.routes.js';
 import { adminPricingRouter } from '../pricing/pricing.routes.js';
+import { adminCalculatorsRouter } from '../calculators/calculator.routes.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
 import { requireClient, requireJson } from '../../middlewares/request-guard.middleware.js';
@@ -93,6 +94,8 @@ import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation
  *
  *   GET|PUT /contact/settings               contact details and social links
  *   GET    /contact/messages, /contact/messages/:id, PATCH …/status, POST …/replies, DELETE
+ *
+ *   /calculators/...                     "إدارة الآلة الحاسبة" (modules/calculators/calculator.routes.ts)
  *
  *   GET    /slugs/check                     ?kind=service|page&slug=&exclude=  slug availability
  *   GET    /redirects                       old addresses kept for compatibility
@@ -447,6 +450,8 @@ adminRouter.post('/notifications/campaigns/:id/send', byId, validateBody(sendCam
 adminRouter.use('/pages', adminPagesRouter);
 // "إدارة الأسعار": pricing sections and items (public: GET /api/pricing).
 adminRouter.use('/pricing', adminPricingRouter);
+// "إدارة الآلة الحاسبة" (public: GET /api/calculators).
+adminRouter.use('/calculators', adminCalculatorsRouter);
 
 // "تواصل معانا": contact details, social links and the customers' messages (modules/contact).
 adminRouter.use('/contact', adminContactRouter);

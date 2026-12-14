@@ -12,6 +12,7 @@
 export const RESERVED_PAGE_SLUGS: ReadonlySet<string> = new Set([
   // Website routes
   'pricing',
+  'calculator',
   'login',
   'register',
   'verify-email',
