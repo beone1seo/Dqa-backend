@@ -60,6 +60,7 @@ const { runArticlePrerender, getPrerenderState } = await import('../src/modules/
 const { sweepArticleImages } = await import('../src/modules/articles/article-images.js');
 const { injectIntoTemplate } = await import('../src/modules/articles/article-render.js');
 const { linkKind } = await import('../src/modules/articles/article.constants.js');
+const { SlugRedirectModel } = await import('../src/modules/slugs/slug-redirect.model.js');
 
 let baseUrl = '';
 let server: ReturnType<ReturnType<typeof createApp>['listen']>;
@@ -492,6 +493,75 @@ describe('articles', () => {
       await sweepArticleImages();
       assert.ok(await fileExists(`${fresh.json!.data.key}.webp`), 'the admin may still be writing');
       assert.equal(await fileExists(`${stale.json!.data.key}.webp`), false);
+    });
+  });
+  describe('old addresses (slug changes)', () => {
+    const resolve = (path: string) => call(`/api/redirects/resolve?path=${encodeURIComponent(path)}`);
+    const rules = async () => (await call('/api/redirects/htaccess', { client: null })).text;
+    const rule = (from: string, to: string) => `RewriteRule ^articles/${from}/?$ https://%{HTTP_HOST}/articles/${to} [R=301,L,NC]`;
+    let id = '';
+    let images: [string, string] = ['', ''];
+
+    before(async () => {
+      const cover = await upload(await solid(400, 300, { r: 30, g: 140, b: 90 }), admin);
+      const inline = await upload(await solid(300, 200, { r: 90, g: 30, b: 140 }), admin);
+      images = [cover.json!.data.key, inline.json!.data.key];
+      const created = await call('/api/admin/articles', { as: admin, body: fullArticle(...images, { slug: 'redirect-old' }) });
+      assert.equal(created.status, 201, created.text);
+      id = created.json!.data.article.id;
+      const published = await call(`/api/admin/articles/${id}/publish`, { as: admin, method: 'POST' });
+      assert.equal(published.status, 200, published.text);
+    });
+
+    const rename = async (slug: string) => {
+      const saved = await call(`/api/admin/articles/${id}`, { as: admin, method: 'PUT', body: fullArticle(...images, { slug }) });
+      assert.equal(saved.status, 200, saved.text);
+    };
+
+    it('a published article keeps its old address: 301 rule and in-app resolution to the current one', async () => {
+      await rename('redirect-new');
+      const resolved = await resolve('/articles/redirect-old');
+      assert.equal(resolved.status, 200, resolved.text);
+      assert.deepEqual(resolved.json!.data, { path: '/articles/redirect-new', kind: 'article' });
+      assert.ok((await rules()).includes(rule('redirect-old', 'redirect-new')));
+      assert.equal((await call('/api/articles/redirect-new')).status, 200);
+    });
+
+    it('renamed again: every old address leads straight to the current one (no chain), live addresses are never redirected', async () => {
+      await rename('redirect-third');
+      const text = await rules();
+      assert.ok(text.includes(rule('redirect-old', 'redirect-third')));
+      assert.ok(text.includes(rule('redirect-new', 'redirect-third')));
+      assert.ok(!text.includes('RewriteRule ^articles/redirect-third/'), 'the live address is never a source');
+
+      // Taking an old address back: it is live again, the other old address follows.
+      await rename('redirect-old');
+      assert.equal((await resolve('/articles/redirect-old')).status, 404);
+      assert.deepEqual((await resolve('/articles/redirect-third')).json!.data, { path: '/articles/redirect-old', kind: 'article' });
+      const after = await rules();
+      assert.ok(!after.includes('RewriteRule ^articles/redirect-old/'));
+      assert.ok(after.includes(rule('redirect-new', 'redirect-old')));
+    });
+
+    it('a draft that was never published records no old address', async () => {
+      const draft = await call('/api/admin/articles', { as: admin, body: { title: 'مسودة', slug: 'never-public' } });
+      assert.equal(draft.status, 201, draft.text);
+      const draftId = draft.json!.data.article.id;
+      const saved = await call(`/api/admin/articles/${draftId}`, { as: admin, method: 'PUT', body: { title: 'مسودة', slug: 'never-public-2' } });
+      assert.equal(saved.status, 200, saved.text);
+      assert.equal(await SlugRedirectModel.countDocuments({ fromPath: '/articles/never-public' }), 0);
+      await call(`/api/admin/articles/${draftId}`, { as: admin, method: 'DELETE' });
+    });
+
+    it('unpublished: old addresses lead nowhere; deleted: they are removed', async () => {
+      const unpublished = await call(`/api/admin/articles/${id}/unpublish`, { as: admin, method: 'POST' });
+      assert.equal(unpublished.status, 200, unpublished.text);
+      assert.equal((await resolve('/articles/redirect-new')).status, 404);
+      assert.ok(!(await rules()).includes('RewriteRule ^articles/'));
+
+      const removed = await call(`/api/admin/articles/${id}`, { as: admin, method: 'DELETE' });
+      assert.equal(removed.status, 200, removed.text);
+      assert.equal(await SlugRedirectModel.countDocuments({ kind: 'article' }), 0);
     });
   });
 });

@@ -217,11 +217,11 @@ export function startRedirectSync(): void {
 }
 
 /**
- * Admin write hook: once a non-GET request on services or pages succeeded, the rules are
+ * Admin write hook: once a non-GET request on services, pages or articles succeeded, the rules are
  * synchronized (slug changes, moves, publish / unpublish and deletions all change them).
  */
 export function syncRedirectsAfterAdminWrites(req: Request, res: Response, next: NextFunction): void {
-  if (req.method !== 'GET' && req.method !== 'HEAD' && /^\/(services|pages)(\/|$)/.test(req.path)) {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && /^\/(services|pages|articles)(\/|$)/.test(req.path)) {
     res.once('finish', () => {
       if (res.statusCode < 400) scheduleRedirectSync();
     });

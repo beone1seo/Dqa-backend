@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { getPublicServiceTree, SERVICES_BASE_PATH, type PublicServiceNode } from '../catalog/services.service.js';
 import { listPublicPages } from '../content/content.service.js';
+import { recordRedirect, releasePaths, removeRedirectsTo } from '../slugs/slug-redirects.store.js';
 import { ARTICLES_BASE_PATH, ARTICLES_PAGE_SIZE, linkKind, type ArticleStatus } from './article.constants.js';
 import { ArticleModel, type Article, type ArticleBlock, type ArticleImageRef, type ArticleRun } from './article.model.js';
 import { articleImageKeys, ensureThumbnail, imageUrl, releaseArticleImages, storedImage, thumbUrl } from './article-images.js';
@@ -13,7 +14,10 @@ import type { ArticleBlockInput, ArticleInput } from './article.validation.js';
  *  - Draft / published: only published articles exist publicly (list, page, sitemap, prerendered
  *    HTML). Editing a published article updates it live; it must stay complete (see
  *    publishProblems). Unpublishing keeps the first publication date.
- *  - Slugs are unique (database index); a taken slug is refused with a clear message.
+ *  - Slugs are unique (database index); a taken slug is refused with a clear message. Changing the
+ *    slug of an article that has been published keeps its old address working: it answers 301 to
+ *    the current address (old-address table, website .htaccess and in-app fallback), as for
+ *    services and pages.
  *  - Images are image-store keys checked against the real files; their dimensions come from the
  *    files, never from the client. Images an article stops using are released (deleted when nothing
  *    else uses them).
@@ -341,6 +345,8 @@ export async function createArticle(input: ArticleInput, adminId: string) {
   if (set.cover) await ensureThumbnail(set.cover.key);
   const admin = new Types.ObjectId(adminId);
   const doc = await ArticleModel.create({ ...set, status: 'draft', createdBy: admin, updatedBy: admin }).catch(rethrowDuplicate);
+  // An address now used by live content is no longer an old address of something else.
+  if (set.slug) await releasePaths([articlePath(set.slug)]);
   return adminArticleView(doc.toObject() as unknown as Article);
 }
 
@@ -363,6 +369,11 @@ export async function updateArticle(id: string, input: ArticleInput, adminId: st
     .lean()
     .catch(rethrowDuplicate)) as Article | null;
   if (!doc) throw notFound();
+  if (doc.slug && doc.slug !== current.slug) {
+    // The old address was public if the article was ever published: it keeps leading here.
+    if (current.slug && current.publishedAt) await recordRedirect('article', articlePath(current.slug), current._id);
+    await releasePaths([articlePath(doc.slug)]);
+  }
   const before = articleImageKeys(current);
   const after = articleImageKeys(doc);
   // Images this article stopped using; a former cover may also leave its thumbnail behind.
@@ -391,10 +402,11 @@ export async function unpublishArticle(id: string, adminId: string) {
   return adminArticleView(doc);
 }
 
-/** Deletes the article; its images are removed unless other content still uses them. */
+/** Deletes the article and its old addresses; its images are removed unless other content still uses them. */
 export async function deleteArticle(id: string): Promise<{ deleted: true }> {
   const current = await findArticle(id);
   await ArticleModel.deleteOne({ _id: current._id });
+  await removeRedirectsTo([current._id]);
   void releaseArticleImages(articleImageKeys(current));
   return { deleted: true };
 }

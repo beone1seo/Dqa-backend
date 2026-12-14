@@ -2,6 +2,8 @@ import { getPublicSlugPaths, publicServicePathById, SERVICES_BASE_PATH } from '.
 import { publicPagePathById } from '../content/content.service.js';
 import { ContentPageModel } from '../content/content-page.model.js';
 import { ServiceModel } from '../catalog/service.model.js';
+import { ArticleModel } from '../articles/article.model.js';
+import { ARTICLES_BASE_PATH } from '../articles/article.constants.js';
 import { SlugRedirectModel, type RedirectKind } from './slug-redirect.model.js';
 import { normalizePath } from './slug-redirects.store.js';
 
@@ -10,7 +12,7 @@ const MAX_HOPS = 5;
 const MAX_SEGMENTS = 12;
 
 export interface ResolvedRedirect {
-  /** Current address to open instead (always a live page: a public service or a published page). */
+  /** Current address to open instead (always a live page: a public service, a published page or article). */
   path: string;
   kind: RedirectKind;
 }
@@ -73,6 +75,22 @@ async function isLivePage(path: string): Promise<boolean> {
   return Boolean(await ContentPageModel.exists({ published: { $ne: null }, $or: [{ slug }, { key: slug, slug: { $exists: false } }] }));
 }
 
+/** Current address of a published article, by id (null for a draft or a deleted article). */
+async function publishedArticlePathById(id: unknown): Promise<string | null> {
+  const doc = await ArticleModel.findOne({ _id: id, status: 'published', slug: { $type: 'string' } }, { slug: 1 }).lean();
+  return doc?.slug ? `${ARTICLES_BASE_PATH}/${doc.slug}` : null;
+}
+
+/**
+ * An old article address: the article it belonged to, at its current address when published.
+ * Article addresses are flat and the entry names the article itself, so this is always one hop.
+ */
+async function resolveArticle(path: string): Promise<ResolvedRedirect | null> {
+  const entry = await SlugRedirectModel.findOne({ kind: 'article', fromPath: path }, { target: 1 }).lean();
+  const current = entry ? await publishedArticlePathById(entry.target) : null;
+  return current && current !== path ? { path: current, kind: 'article' } : null;
+}
+
 /**
  * Where an old address leads now, or null. Old addresses always resolve through the target's id to
  * its current address, never to another stored path, and every hop must change the address and
@@ -80,6 +98,7 @@ async function isLivePage(path: string): Promise<boolean> {
  */
 export async function resolveRedirect(rawPath: string): Promise<ResolvedRedirect | null> {
   const start = normalizePath(rawPath);
+  if (/^\/articles\/[a-z0-9-]+$/.test(start)) return resolveArticle(start);
   const isService = start.startsWith(`${SERVICES_BASE_PATH}/`);
   const isTopLevel = !isService && /^\/[a-z0-9-]+$/.test(start);
   if (!isService && !isTopLevel) return null;
