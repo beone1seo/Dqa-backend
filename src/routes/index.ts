@@ -46,5 +46,5 @@ apiRouter.use('/contact', contactRouter);
 apiRouter.use('/admin', adminRouter);
 // Public services catalogue and quick health check (GET /api/services, GET /api/health-check).
 apiRouter.use(catalogRouter);
-// Guided questions of a service (GET /api/services/:serviceId/questionnaire).
+// Guided questions of a service (GET /api/services/:serviceId/questionnaire), signed-in users only.
 apiRouter.use(questionnairesRouter);

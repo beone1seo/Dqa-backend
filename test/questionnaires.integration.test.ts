@@ -149,7 +149,7 @@ describe('service questionnaires', () => {
   let bob: Account;
   let admin: Account;
   const idOf = async (slug: string) => (await ServiceModel.findOne({ slug }).lean())!._id.toString();
-  const flowOf = async (slug: string) => (await call(`/api/services/${await idOf(slug)}/questionnaire`)).json!.data;
+  const flowOf = async (slug: string) => (await call(`/api/services/${await idOf(slug)}/questionnaire`, { as: alice.session })).json!.data;
   /** Answers `labels` in order, following the paths the API returns. */
   const answer = (flow: any, labels: string[]) => {
     let current = flow.startQuestionId;
@@ -215,6 +215,14 @@ describe('service questionnaires', () => {
       assert.equal(flow.intro.length, 1);
       assert.equal((await flowOf('real-estate-tax')).actionLabel, 'احجز جلسة فحص أو تصالح ضريبي عقاري مع مكتب دقة');
       assert.equal((await flowOf('income-tax')).actionLabel, 'احجز جلسة فحص عاجلة مع مكتب دقة');
+    });
+
+    it('serves the questions to signed-in users only', async () => {
+      const guest = await call(`/api/services/${await idOf('vat')}/questionnaire`);
+      assert.equal(guest.status, 401);
+      assert.equal(guest.json!.code, 'AUTH_REQUIRED');
+      // The catalogue itself stays public.
+      assert.equal((await call('/api/services')).status, 200);
     });
   });
 

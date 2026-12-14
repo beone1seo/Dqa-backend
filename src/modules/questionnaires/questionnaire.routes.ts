@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
 import { requireClient } from '../../middlewares/request-guard.middleware.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.middleware.js';
@@ -33,10 +34,12 @@ const byQuestion = validateParams(flowQuestionParamsSchema);
  *       The whole guided flow of one service or sub-service, as managed in the Dashboard. `available`
  *       is false when the service has no active questionnaire. Each answer carries its instant message
  *       (`blocks`) and its `action`, either the next question, the final step, or another service.
+ *       Signed-in users only: guests receive 401 (AUTH_REQUIRED).
  *     parameters:
  *       - { in: path, name: serviceId, required: true, schema: { type: string } }
  *     responses:
  *       200: { description: The questionnaire. }
+ *       401: { description: Not signed in (AUTH_REQUIRED) or session revoked (SESSION_REVOKED). }
  *       404: { description: Unknown or hidden service (SERVICE_NOT_FOUND). }
  */
 export const questionnairesRouter = Router();
@@ -44,9 +47,10 @@ questionnairesRouter.get(
   '/services/:serviceId/questionnaire',
   requireClient,
   rl.catalog.ip,
+  requireAuth,
   byService,
   asyncHandler(async (_req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'private, no-cache');
     ApiResponse.success(res, await flows.getPublicFlow(params(res).serviceId));
   }),
 );
