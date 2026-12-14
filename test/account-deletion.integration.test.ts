@@ -54,7 +54,8 @@ let server: ReturnType<ReturnType<typeof createApp>['listen']>;
 
 before(async () => {
   await connectDatabase();
-  await UserModel.init();
+  // The unique indexes are part of what the deletion works with: built before any record exists.
+  await Promise.all([UserModel, ReviewRequestModel, ReviewOfferModel, ContactMessageModel, NotificationModel, PushSubscriptionModel].map((model) => model.init()));
   server = createApp().listen(0);
   await new Promise<void>((resolve) => server.once('listening', resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -130,18 +131,23 @@ async function storedDocument(ownerId: string) {
 /** Seeds one request of every kind the deletion handles, with its related records. */
 async function seed(ownerId: string, documentId: Types.ObjectId) {
   const owner = new Types.ObjectId(ownerId);
-  const base = { owner, service: { title: 'الفحص الضريبي' }, status: 'in_review', description: 'تفاصيل خاصة بالعميل' };
+  const now = new Date();
+  const base = {
+    owner, service: { id: new Types.ObjectId(), title: 'الفحص الضريبي', path: 'tax-inspection' }, status: 'under_review', description: 'تفاصيل خاصة بالعميل',
+    contactPreference: 'call', statusChangedAt: now, submittedAt: now, lastCustomerActivityAt: now,
+  };
   const profile = { fullName: 'محمد أحمد علي', companyRole: 'owner', phone: '+201012345678', governorate: 'القاهرة', companyName: 'شركة النور' };
   const quoted = new Types.ObjectId();
   const plain = new Types.ObjectId();
-  await ReviewRequestModel.collection.insertMany([
-    { _id: quoted, number: `REQ-${quoted}`, ...base, profile, documents: [{ document: documentId, note: 'ملاحظة', stage: 'initial', addedAt: new Date() }] },
-    { _id: plain, number: `REQ-${plain}`, ...base, profile },
+  // Through the model, so the requests are ones the API could have stored (clientKey is required, unique per owner).
+  await ReviewRequestModel.create([
+    { _id: quoted, number: `REQ-${quoted}`, clientKey: `key-${quoted}`, ...base, profile, documents: [{ document: documentId, note: 'ملاحظة', stage: 'initial', addedAt: now }] },
+    { _id: plain, number: `REQ-${plain}`, clientKey: `key-${plain}`, ...base, profile },
   ]);
   await ReviewOfferModel.collection.insertOne({ request: quoted, owner, version: 1, amount: 1500, status: 'rejected', decision: { value: 'rejected', at: new Date(), by: owner, reason: 'سبب شخصي' } });
   await ReviewMessageModel.collection.insertMany([quoted, plain].map((request) => ({ request, owner, authorRole: 'customer', author: owner, body: 'رسالة' })));
   await ReviewEventModel.collection.insertMany([quoted, plain].map((request) => ({ request, owner, type: 'created', actorRole: 'customer', actor: owner, data: { fileName: 'بطاقة.pdf' } })));
-  await ContactMessageModel.collection.insertOne({ owner, number: `MSG-${quoted}`, name: 'محمد', phone: '+201012345678', messages: [] });
+  await ContactMessageModel.collection.insertOne({ owner, clientKey: `key-${quoted}`, number: `MSG-${quoted}`, name: 'محمد', phone: '+201012345678', messages: [] });
   await NotificationModel.collection.insertOne({ user: owner, type: 'new_login', title: 'تسجيل دخول', body: 'جديد', eventKey: `seed:${ownerId}` });
   await PushSubscriptionModel.collection.insertOne({ key: `expo:${ownerId}`, user: owner, channel: 'expo', token: `ExponentPushToken[${ownerId}]` });
   return { quoted, plain };
@@ -160,8 +166,14 @@ describe('account deletion', () => {
     assert.equal((await remove(null)).status, 401);
     assert.equal((await remove(alice.session, {})).status, 422);
     assert.equal((await remove(alice.session, { confirm: false })).status, 422);
-    assert.equal((await remove(alice.session, { confirm: true, userId: bob.userId })).status, 422);
+    // Naming another account is an unknown field: refused as a malformed request (the API's contract for
+    // strict schemas, see api.test.ts), and neither account is touched.
+    const other = await remove(alice.session, { confirm: true, userId: bob.userId });
+    assert.equal(other.status, 400);
+    assert.equal(other.json.code, 'BAD_REQUEST');
     assert.ok(await UserModel.exists({ _id: alice.userId }));
+    assert.ok(await UserModel.exists({ _id: bob.userId }));
+    assert.equal((await call('/api/auth/me', { as: alice.session })).status, 200, 'a refused request does not end the session');
   });
 
   it('deletes only the signed-in account, keeping quoted requests anonymized', async () => {
@@ -220,10 +232,15 @@ describe('account deletion', () => {
   });
 
   it('the deleted account cannot be used again', async () => {
-    assert.equal((await call('/api/auth/me', { as: alice.session })).status, 401);
-    assert.equal((await remove(alice.session)).status, 401);
-    assert.equal((await call('/api/auth/refresh', { body: { refreshToken: alice.session.refreshToken } })).status, 401);
-    const login = await call('/api/auth/login', { body: { identifier: 'alice-delete@example.com', password: PASSWORD } });
+    // Its own account, so this does not depend on the test above.
+    const carol = await account('carol-delete@example.com', '01012350004');
+    assert.equal((await call('/api/auth/me', { as: carol.session })).status, 200);
+    assert.equal((await remove(carol.session)).status, 200);
+
+    assert.equal((await call('/api/auth/me', { as: carol.session })).status, 401);
+    assert.equal((await remove(carol.session)).status, 401);
+    assert.equal((await call('/api/auth/refresh', { body: { refreshToken: carol.session.refreshToken } })).status, 401);
+    const login = await call('/api/auth/login', { body: { identifier: 'carol-delete@example.com', password: PASSWORD } });
     assert.equal(login.status, 401);
   });
 
