@@ -1,6 +1,8 @@
 import { getPublicSlugPaths, SERVICES_BASE_PATH } from '../catalog/services.service.js';
 import { ServiceModel } from '../catalog/service.model.js';
 import { listPublicPages } from '../content/content.service.js';
+import { ArticleModel } from '../articles/article.model.js';
+import { ARTICLES_BASE_PATH } from '../articles/article.constants.js';
 import { seoIndexingByKey } from './seo.service.js';
 
 /**
@@ -9,7 +11,8 @@ import { seoIndexingByKey } from './seo.service.js';
  *
  *  - fixed pages of the SEO registry with a concrete route (no "*" / ":"), indexable,
  *  - every published content page at its current address (custom pages included),
- *  - every public service and sub-service at its current slug path.
+ *  - every public service and sub-service at its current slug path,
+ *  - every published article (/articles/<slug>) unless set to noindex or canonical elsewhere.
  *
  * A page set to noindex, or whose canonical URL points to another address, is left out (a sitemap
  * lists canonical URLs only). Old addresses (redirects) are never listed.
@@ -64,6 +67,17 @@ export async function buildSitemap(origin: string): Promise<string> {
       if (node?.robotsIndex === false || !isSelfCanonical(node?.canonicalUrl ?? '', path, origin)) continue;
       add(path, (node as { updatedAt?: Date } | undefined)?.updatedAt ?? null);
     }
+  }
+
+  // Articles: each one's own SEO settings decide (the list page /articles is a registry page above).
+  const articles = await ArticleModel.find({ status: 'published', slug: { $type: 'string' } }, { slug: 1, 'seo.index': 1, 'seo.canonicalUrl': 1, updatedAt: 1 })
+    .sort({ publishedAt: -1 })
+    .limit(5000)
+    .lean();
+  for (const article of articles) {
+    const path = `${ARTICLES_BASE_PATH}/${article.slug}`;
+    if (article.seo?.index === false || !isSelfCanonical(article.seo?.canonicalUrl ?? '', path, origin)) continue;
+    add(path, article.updatedAt);
   }
 
   const body = [...urls.values()]

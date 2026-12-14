@@ -10,6 +10,8 @@ import { ensureInitialPricingOnStartup } from './modules/pricing/pricing-seed.js
 import { ensureInitialCalculatorsOnStartup } from './modules/calculators/calculator-seed.js';
 import { importReferenceContentOnStartup } from './modules/questionnaires/seed/flows-seed.js';
 import { startRedirectSync } from './modules/slugs/redirect-sync.js';
+import { startArticleImageSweep } from './modules/articles/article-images.js';
+import { startArticlePrerender } from './modules/articles/article-prerender.js';
 import { checkDocumentStorage } from './modules/documents/document-storage.js';
 import { CustomerDocumentModel } from './modules/documents/document.model.js';
 import { kickCampaignWorker } from './modules/notifications/campaign.worker.js';
@@ -73,6 +75,10 @@ async function bootstrap(): Promise<void> {
   if (env.isProduction) await importReferenceContentOnStartup();
   // Website .htaccess 301 rules (only when WEBSITE_HTACCESS_PATH is set); never blocks startup.
   startRedirectSync();
+  // Prerendered article pages in the website folder (when reachable) and the removal of unused
+  // article images; neither blocks startup.
+  startArticlePrerender();
+  startArticleImageSweep();
 
   // 3. Report whether OTP emails can be delivered (does not block startup).
   void reportEmailConfiguration();

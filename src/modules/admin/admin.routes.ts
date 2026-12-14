@@ -9,6 +9,8 @@ import { adminContactRouter } from '../contact/contact.routes.js';
 import { adminQuestionnairesRouter } from '../questionnaires/questionnaire.routes.js';
 import { adminPricingRouter } from '../pricing/pricing.routes.js';
 import { adminCalculatorsRouter } from '../calculators/calculator.routes.js';
+import { adminArticlesRouter } from '../articles/article.routes.js';
+import { parseArticleImageUpload, uploadArticleImage } from '../articles/article-images.js';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
 import { requireClient, requireJson } from '../../middlewares/request-guard.middleware.js';
@@ -108,6 +110,8 @@ const byId = validateParams(idParamsSchema);
 
 // Multipart upload: registered before the JSON-only guard.
 adminRouter.post('/uploads/image', rl.adminUploads.ip, parseImageUpload, asyncHandler(uploadServiceImage));
+// Article images: optimized (resized, WebP) and de-duplicated before they are stored.
+adminRouter.post('/articles/images', rl.adminUploads.ip, parseArticleImageUpload, asyncHandler(uploadArticleImage));
 
 // Review requests (multipart file uploads inside; the sub-router applies its own JSON guard).
 adminRouter.use('/review-requests', adminReviewsRouter);
@@ -118,6 +122,8 @@ adminRouter.use(requireJson);
 adminRouter.use(adminSlugsRouter);
 // Administrators, roles, invitations and the Logs (إدارة المسؤولين والصلاحيات).
 adminRouter.use(adminAccessRouter);
+// "المقالات": articles, their SEO and their prerendered pages (also refreshes them after SEO changes of the list page).
+adminRouter.use(adminArticlesRouter);
 // Any successful change of services or pages refreshes the website's server-side 301 rules.
 adminRouter.use(syncRedirectsAfterAdminWrites);
 adminRouter.get('/overview', asyncHandler(controller.overview));

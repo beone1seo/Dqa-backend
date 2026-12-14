@@ -84,6 +84,8 @@ const envSchema = z
     // Optional: when empty, the rules are served at GET /api/redirects/htaccess and the website build
     // bakes them into dist/.htaccess instead.
     WEBSITE_HTACCESS_PATH: optionalString,
+    /** Public origin of this API (https://api.example.com): absolute image addresses in prerendered article pages. */
+    API_PUBLIC_URL: optionalString,
   })
   .superRefine((value, ctx) => {
     const production = value.NODE_ENV === 'production';
@@ -114,6 +116,19 @@ const envSchema = z
         ctx.addIssue({ code: 'custom', path: ['SITE_URL'], message: 'must be an origin such as https://dqaaccounting.com (no path)' });
       } else if (production && !siteOrigin.startsWith('https://')) {
         ctx.addIssue({ code: 'custom', path: ['SITE_URL'], message: 'must use https:// in production' });
+      }
+    }
+    if (value.API_PUBLIC_URL) {
+      let apiOrigin: string | undefined;
+      try {
+        apiOrigin = new URL(value.API_PUBLIC_URL).origin;
+      } catch {
+        apiOrigin = undefined;
+      }
+      if (apiOrigin !== value.API_PUBLIC_URL.replace(/\/+$/, '')) {
+        ctx.addIssue({ code: 'custom', path: ['API_PUBLIC_URL'], message: 'must be an origin such as https://api.dqaaccounting.com (no path)' });
+      } else if (production && !apiOrigin.startsWith('https://')) {
+        ctx.addIssue({ code: 'custom', path: ['API_PUBLIC_URL'], message: 'must use https:// in production' });
       }
     }
     if (production && origins.length === 0) {
@@ -213,6 +228,8 @@ export const env = Object.freeze({
   webOrigins: parseOrigins(raw.WEB_URL),
   /** Public website origin (sitemap URLs): SITE_URL, else the first WEB_URL origin, else '' (unknown). */
   siteUrl,
+  /** Public origin of this API, or null (then the origin of the last admin request is used). */
+  apiPublicUrl: raw.API_PUBLIC_URL ? raw.API_PUBLIC_URL.replace(/\/+$/, '') : null,
   /** Absolute folder for files uploaded from the Admin Dashboard (served at /uploads). */
   uploadsDir: path.resolve(raw.UPLOADS_DIR ?? 'uploads'),
 

@@ -39,6 +39,7 @@ export const ADMIN_PAGES = {
   documents: { label: 'مستندات العملاء', actions: ['view', 'export'] },
   notifications: { label: 'إدارة الإشعارات', actions: ['view', 'create', 'edit', 'delete', 'publish'] },
   pages: { label: 'إدارة الصفحات', actions: ['view', 'create', 'edit', 'delete', 'publish'] },
+  articles: { label: 'المقالات', actions: ['view', 'create', 'edit', 'delete', 'publish'] },
   pricing: { label: 'إدارة الأسعار', actions: ['view', 'create', 'edit', 'delete'] },
   calculators: { label: 'إدارة الآلة الحاسبة', actions: ['view', 'edit', 'publish'] },
   contact: { label: 'بيانات التواصل', actions: ['view', 'edit'] },

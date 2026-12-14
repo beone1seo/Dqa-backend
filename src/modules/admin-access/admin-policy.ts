@@ -25,7 +25,8 @@ export type EntityKind =
   | 'flow-question'
   | 'content-page'
   | 'calculator-tool'
-  | 'seo-page';
+  | 'seo-page'
+  | 'article';
 
 export interface PolicyRule {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -171,6 +172,17 @@ export const ADMIN_POLICY: readonly PolicyRule[] = [
   r('PUT', `/questionnaires/${ID}/questions/reorder`, { page: 'questionnaires', action: 'edit' }),
   r('PATCH', `/questionnaires/${ID}/questions/${SUB}`, { page: 'questionnaires', action: 'edit', entity: 'flow-question' }),
   r('DELETE', `/questionnaires/${ID}/questions/${SUB}`, { page: 'questionnaires', action: 'delete', entity: 'flow-question' }),
+
+  // ------------------------------------------------------------- articles
+  r('GET', '/articles', { page: 'articles', action: 'view' }),
+  r('POST', '/articles', { page: 'articles', action: 'create', entity: 'article' }),
+  r('POST', '/articles/images', { anyOf: [['articles', 'create'], ['articles', 'edit']] }),
+  r('GET', '/articles/link-targets', { anyOf: [['articles', 'create'], ['articles', 'edit']] }),
+  r('GET', `/articles/${ID}`, { page: 'articles', action: 'view' }),
+  r('PUT', `/articles/${ID}`, { page: 'articles', action: 'edit', entity: 'article' }),
+  r('POST', `/articles/${ID}/publish`, { page: 'articles', action: 'publish', entity: 'article' }),
+  r('POST', `/articles/${ID}/unpublish`, { page: 'articles', action: 'publish', entity: 'article' }),
+  r('DELETE', `/articles/${ID}`, { page: 'articles', action: 'delete', entity: 'article' }),
 
   // ------------------------------------------------------------- SEO
   r('GET', '/seo/pages', { page: 'seo', action: 'view' }),

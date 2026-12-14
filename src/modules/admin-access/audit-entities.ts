@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { ArticleModel } from '../articles/article.model.js';
 import { CalculatorToolModel } from '../calculators/calculator.model.js';
 import { ServiceModel } from '../catalog/service.model.js';
 import { ContentPageModel } from '../content/content-page.model.js';
@@ -47,6 +48,10 @@ export async function loadAuditEntity(kind: EntityKind, id: string, subId: strin
       return id ? CalculatorToolModel.findOne({ key: id }).lean() : null;
     case 'seo-page':
       return id ? SeoPageModel.findOne({ key: id }).lean() : null;
+    case 'article': {
+      const articleId = byId(id);
+      return articleId ? ArticleModel.findById(articleId).lean() : null;
+    }
     default:
       return null;
   }

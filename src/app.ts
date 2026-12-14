@@ -30,10 +30,11 @@ export function createApp(): Express {
   // Security and parsing
   app.use(helmet());
   app.use(cors(corsOptions));
-  // JSON bodies: 100 kB, except the Dashboard page drafts (a whole legal document per request).
+  // JSON bodies: 100 kB, except the Dashboard page drafts and articles (a whole document per request).
   const jsonBody = express.json({ limit: '100kb' });
   const pageDraftBody = express.json({ limit: '1mb' });
-  app.use((req, res, next) => (/^\/api\/admin\/pages\/[a-z0-9-]+\/draft$/.test(req.path) ? pageDraftBody : jsonBody)(req, res, next));
+  const largeBody = (path: string) => /^\/api\/admin\/pages\/[a-z0-9-]+\/draft$/.test(path) || /^\/api\/admin\/articles(\/[a-f0-9]{24})?$/.test(path);
+  app.use((req, res, next) => (largeBody(req.path) ? pageDraftBody : jsonBody)(req, res, next));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use(cookieParser());
   app.use(rejectOperatorInjection);

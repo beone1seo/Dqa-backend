@@ -84,6 +84,15 @@ async function resolveTarget(): Promise<string | null> {
   return detected ? candidate : null;
 }
 
+/**
+ * The website's web root (the folder of its .htaccess) when the API can reach it, else null. Used
+ * by the article prerenderer (modules/articles/article-prerender.ts). Never sent to clients.
+ */
+export async function websiteRoot(): Promise<string | null> {
+  const target = await resolveTarget();
+  return target ? path.dirname(target) : null;
+}
+
 /** What admins see (GET /api/admin/redirects/sync). */
 export function getRedirectSyncState() {
   return {

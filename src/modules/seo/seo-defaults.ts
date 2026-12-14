@@ -101,6 +101,17 @@ export const BUILT_IN_SEO_PAGES: readonly BuiltInSeoPage[] = [
     },
   },
   {
+    key: 'articles',
+    path: '/articles',
+    group: 'main',
+    label: 'المقالات',
+    note: 'صفحة قائمة المقالات. لكل مقال إعدادات SEO خاصة به في قسم المقالات.',
+    defaults: {
+      metaTitle: 'المقالات',
+      metaDescription: 'مقالات دقة للحلول المالية والمراجعة: شروحات ونصائح في المحاسبة والضرائب والتأمينات وتأسيس الشركات.',
+    },
+  },
+  {
     key: 'calculator',
     path: '/calculator',
     group: 'main',

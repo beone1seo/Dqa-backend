@@ -29,6 +29,7 @@ export const RESERVED_PAGE_SLUGS: ReadonlySet<string> = new Set([
   'services',
   'health-check',
   'admin',
+  'articles',
   // Stable key-based address of a content page (/pages/<key>), redirected to its current slug.
   'pages',
   // Mobile app screens
@@ -51,6 +52,8 @@ export const RESERVED_PAGE_SLUGS: ReadonlySet<string> = new Set([
   'favicon',
   'sw',
   'well-known',
+  // Prerendered article pages (website folder, see modules/articles/article-prerender.ts).
+  'prerender',
 ]);
 
 /** Segments under /services that are fixed screens (website and app): /services/health-check. */

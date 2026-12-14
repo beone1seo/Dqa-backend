@@ -15,6 +15,7 @@ import { questionnairesRouter } from '../modules/questionnaires/questionnaire.ro
 import { myRequestsRouter } from '../modules/requests/my-requests.routes.js';
 import { profileRouter } from '../modules/profile/profile.routes.js';
 import { calculatorsRouter } from '../modules/calculators/calculator.routes.js';
+import { articlesRouter } from '../modules/articles/article.routes.js';
 
 /**
  * Central API router, mounted at /api.
@@ -44,6 +45,8 @@ apiRouter.use('/redirects', redirectsRouter);
 apiRouter.use('/pricing', pricingRouter);
 // "الآلة الحاسبة": tax calculators, financial advisor and references (GET /api/calculators).
 apiRouter.use('/calculators', calculatorsRouter);
+// "المقالات": published articles (GET /api/articles, GET /api/articles/:slug).
+apiRouter.use('/articles', articlesRouter);
 // "تواصل معانا": contact details, contact form and the customer's own conversations.
 apiRouter.use('/contact', contactRouter);
 // Admin Dashboard (role admin only).
