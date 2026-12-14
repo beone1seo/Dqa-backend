@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
-import { requireClient } from '../../middlewares/request-guard.middleware.js';
+import { requireClient, requireJson } from '../../middlewares/request-guard.middleware.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.middleware.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
@@ -11,10 +11,14 @@ import {
   deleteFlowQuestionSchema,
   flowParamsSchema,
   flowQuestionParamsSchema,
+  priceRequestSchema,
+  pricingSchema,
   questionSchema,
   questionUpdateSchema,
   reorderSchema,
   settingsSchema,
+  type AnswerInput,
+  type PricingInput,
   type QuestionInput,
   type QuestionUpdateInput,
   type SettingsInput,
@@ -52,6 +56,25 @@ questionnairesRouter.get(
   asyncHandler(async (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'private, no-cache');
     ApiResponse.success(res, await flows.getPublicFlow(params(res).serviceId));
+  }),
+);
+
+/**
+ * "السعر الاسترشادي" of the final step for the customer's answers (website and app alike). The
+ * answers are validated as a complete path of the current flow; `price` null = none is shown.
+ */
+questionnairesRouter.post(
+  '/services/:serviceId/questionnaire/price',
+  requireClient,
+  rl.catalog.ip,
+  requireAuth,
+  requireJson,
+  byService,
+  validateBody(priceRequestSchema),
+  asyncHandler(async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const { answers } = req.body as { answers: AnswerInput[] };
+    ApiResponse.success(res, await flows.indicativePriceFor(params(res).serviceId, answers));
   }),
 );
 
@@ -137,6 +160,14 @@ adminQuestionnairesRouter.put(
   validateBody(settingsSchema),
   asyncHandler(async (req, res) => {
     ApiResponse.success(res, await flows.updateSettings(params(res).serviceId, req.body as SettingsInput), 'تم حفظ الإعدادات');
+  }),
+);
+adminQuestionnairesRouter.put(
+  '/:serviceId/pricing',
+  byService,
+  validateBody(pricingSchema),
+  asyncHandler(async (req, res) => {
+    ApiResponse.success(res, await flows.updatePricing(params(res).serviceId, req.body as PricingInput), 'تم حفظ قواعد السعر الاسترشادي');
   }),
 );
 adminQuestionnairesRouter.post(

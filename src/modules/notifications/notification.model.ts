@@ -31,6 +31,8 @@ export const NOTIFICATION_TYPES = [
   ...CONTACT_NOTIFICATION_TYPES,
   /** Admins: a customer uploaded documents (modules/documents). */
   'documents_uploaded',
+  /** An existing account is invited to join the Dashboard administrators (modules/admin-access). */
+  'admin_invitation',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

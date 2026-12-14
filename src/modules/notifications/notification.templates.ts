@@ -67,6 +67,14 @@ export interface DocumentTemplateContext {
   customerName: string;
 }
 
+/** Dashboard administrator invitation. */
+export interface AdminInvitationTemplateContext {
+  /** Invitation reference (bound to the invited account). */
+  reference: string;
+  inviterName: string;
+  expiresAt: Date;
+}
+
 export interface TemplateContext {
   /** Platform the event came from (login, password change). */
   platform?: 'web' | 'mobile';
@@ -75,6 +83,7 @@ export interface TemplateContext {
   review?: ReviewTemplateContext;
   contact?: ContactTemplateContext;
   document?: DocumentTemplateContext;
+  adminInvitation?: AdminInvitationTemplateContext;
 }
 
 const PLATFORM_LABEL = { web: 'الموقع الإلكتروني', mobile: 'تطبيق الجوال' } as const;
@@ -141,6 +150,16 @@ export function notificationContent(type: AccountNotificationType, ctx: Template
         destination: 'admin-documents',
         params: { id: ctx.document.id },
         platforms: ['web'],
+      };
+    }
+    case 'admin_invitation': {
+      if (!ctx.adminInvitation) throw new Error('Admin invitation notification without invitation context');
+      return {
+        category: 'account',
+        title: 'دعوة للانضمام إلى فريق إدارة دقة',
+        body: `دعاك ${ctx.adminInvitation.inviterName || 'فريق دقة'} للانضمام إلى مسؤولي لوحة التحكم. افتح الدعوة لقبولها أو رفضها قبل ${formatTime(ctx.adminInvitation.expiresAt)}.`.slice(0, 500),
+        destination: 'admin-invitation',
+        params: { invitation: ctx.adminInvitation.reference },
       };
     }
     default:

@@ -69,6 +69,22 @@ const serviceSchema = new Schema(
     isActive: { type: Boolean, required: true, default: true },
     /** Main services only: shown as a card in the Home "خدماتنا" section. */
     showOnHome: { type: Boolean, required: true, default: true },
+    /**
+     * Sub-services only: optional "السعر الاسترشادي". `item` references an item of "أسعارنا"
+     * (pricing_sections.items._id), the single source of the amount, currency and description; it
+     * is shown only while enabled and while that item and its section are active and its amount is
+     * above zero (pricing/indicative-price.ts). Absent on older documents = not shown.
+     */
+    indicativePrice: {
+      type: new Schema(
+        {
+          enabled: { type: Boolean, required: true, default: false },
+          item: { type: Schema.Types.ObjectId, default: null },
+        },
+        { _id: false, strict: 'throw' },
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true, strict: 'throw', versionKey: false },
 );

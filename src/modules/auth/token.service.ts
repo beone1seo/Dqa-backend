@@ -114,11 +114,14 @@ export async function isSessionActive(sessionId: string, userId: string): Promis
   return exists !== null;
 }
 
-export async function revokeSessionByRefreshToken(refreshToken: string): Promise<void> {
-  await SessionModel.updateOne(
+/** Revokes the session of a refresh token; returns its account (null: no active session). */
+export async function revokeSessionByRefreshToken(refreshToken: string): Promise<string | null> {
+  const session = await SessionModel.findOneAndUpdate(
     { tokenHash: hashToken(refreshToken), revokedAt: null },
     { $set: { revokedAt: new Date(), revokedReason: 'logout' } },
-  );
+    { projection: { user: 1 } },
+  ).lean();
+  return session ? String(session.user) : null;
 }
 
 export async function revokeSessionById(sessionId: string, userId: string): Promise<void> {

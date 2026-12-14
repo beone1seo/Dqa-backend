@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { HealthCheckQuestionModel, HealthCheckSettingsModel, type OptionLean } from '../health-check/health-check.model.js';
+import { describePriceReference, resolveIndicativePrices, type IndicativePrice } from '../pricing/indicative-price.js';
 import { removeQuestionnairesOf, servicesWithQuestionnaire } from '../questionnaires/questionnaire.model.js';
 import { DEFAULT_SERVICE_ICON } from './service-icons.js';
 import { ServiceModel, type ServiceLean, type ServiceVisualType } from './service.model.js';
@@ -48,6 +49,11 @@ export interface PublicServiceNode {
   showOnHome: boolean;
   /** The page guides the customer through questions (GET /api/services/:id/questionnaire). */
   hasQuestionnaire: boolean;
+  /**
+   * Sub-services only, and only when enabled and available: "السعر الاسترشادي" read live from the
+   * price list ("أسعارنا"). Absent = no price is shown (never a zero or a placeholder).
+   */
+  indicativePrice?: IndicativePrice;
   /** Website only (absent in responses to the mobile app). */
   seo?: { title: string; description: string; ogImageUrl: string; canonicalUrl: string; robotsIndex: boolean };
   children: PublicServiceNode[];
@@ -80,6 +86,7 @@ const PUBLIC_FIELDS = {
   order: 1,
   isActive: 1,
   showOnHome: 1,
+  indicativePrice: 1,
 } as const;
 
 type TreeSource = Pick<
@@ -110,6 +117,7 @@ type TreeSource = Pick<
   | 'order'
   | 'isActive'
   | 'showOnHome'
+  | 'indicativePrice'
 >;
 
 /** Image shown on cards: only when the admin chose "image" and an image exists (older records: icon). */
@@ -138,6 +146,10 @@ function childrenIndex<T extends { parent?: Types.ObjectId | null; order: number
 export async function getPublicServiceTree(options: { includeSeo: boolean }): Promise<PublicServiceNode[]> {
   const [nodes, questionnaires] = await Promise.all([ServiceModel.find({}, PUBLIC_FIELDS).lean() as unknown as Promise<TreeSource[]>, servicesWithQuestionnaire()]);
   const byParent = childrenIndex(nodes);
+  // Every linked price at once, from the price list as it is now.
+  const prices = await resolveIndicativePrices(nodes.filter((node) => node.parent && node.indicativePrice?.enabled).map((node) => node.indicativePrice?.item));
+  const withPrice = (price: IndicativePrice | undefined): { indicativePrice?: IndicativePrice } => (price ? { indicativePrice: price } : {});
+  const priceOf = (node: TreeSource) => (node.parent && node.indicativePrice?.enabled && node.indicativePrice.item ? prices.get(node.indicativePrice.item.toString()) : undefined);
 
   const build = (parentKey: string, inherited: { category: string; bookingAction: string }): PublicServiceNode[] =>
     (byParent.get(parentKey) ?? [])
@@ -165,6 +177,7 @@ export async function getPublicServiceTree(options: { includeSeo: boolean }): Pr
           keywords: node.keywords ?? '',
           showOnHome: parentKey === '' ? node.showOnHome : false,
           hasQuestionnaire: questionnaires.has(node._id.toString()),
+          ...withPrice(priceOf(node)),
           ...(options.includeSeo && {
             seo: {
               title: node.seoTitle ?? '',
@@ -239,6 +252,8 @@ export interface AdminService {
   order: number;
   isActive: boolean;
   showOnHome: boolean;
+  /** "السعر الاسترشادي" setting: the linked price list item (its details: GET /api/admin/pricing/options). */
+  indicativePrice: { enabled: boolean; itemId: string | null };
   /** Current website address (/services/<slug>/<child-slug>...). */
   path: string;
   /** Health-check answer options (and the emergency button) that open this node. */
@@ -296,6 +311,7 @@ function toAdminService(node: ServiceLean, referenceCount = 0, path = ''): Admin
     order: node.order,
     isActive: node.isActive,
     showOnHome: node.showOnHome,
+    indicativePrice: { enabled: Boolean(node.indicativePrice?.enabled), itemId: node.indicativePrice?.item ? node.indicativePrice.item.toString() : null },
     referenceCount,
     createdAt: node.createdAt.toISOString(),
     updatedAt: node.updatedAt.toISOString(),
@@ -430,8 +446,27 @@ async function resolveParent(parentId: string | null | undefined): Promise<{ par
   return { parent: parent._id, ancestors: [...(parent.ancestors ?? []), parent._id] };
 }
 
+/**
+ * The stored "السعر الاسترشادي" setting of a save. Enabling it needs a sub-service and an item of
+ * the price list that customers can see now (active, above zero): a price is never linked blind.
+ * The link itself stores only the item's id; the price stays in "أسعارنا".
+ */
+async function indicativePriceSetting(input: CreateServiceInput['indicativePrice'], isSubService: boolean) {
+  if (!input) return undefined;
+  const reference = input.itemId ? await describePriceReference(input.itemId) : null;
+  if (input.itemId && !reference?.label) throw ApiError.validation({ indicativePrice: 'السعر المختار غير موجود في قائمة الأسعار' }, 'بيانات غير صالحة');
+  if (input.enabled) {
+    if (!isSubService) throw ApiError.validation({ indicativePrice: 'السعر الاسترشادي متاح للخدمات الفرعية فقط' }, 'بيانات غير صالحة');
+    if (!reference?.available) {
+      throw ApiError.validation({ indicativePrice: 'السعر المختار مخفي أو قيمته صفر في صفحة الأسعار؛ فعّله أو اختر سعراً آخر' }, 'بيانات غير صالحة');
+    }
+  }
+  return { enabled: input.enabled, item: input.itemId ? new Types.ObjectId(input.itemId) : null };
+}
+
 export async function createService(input: CreateServiceInput): Promise<AdminService> {
   const { parent, ancestors } = await resolveParent(input.parentId);
+  const indicativePrice = await indicativePriceSetting(input.indicativePrice, Boolean(parent));
   const order = input.order ?? (await nextOrder(parent));
   try {
     // Absent optional fields get the schema defaults explicitly (Mongoose 9 create() typing does not
@@ -460,6 +495,7 @@ export async function createService(input: CreateServiceInput): Promise<AdminSer
       keywords: input.keywords ?? '',
       isActive: input.isActive ?? true,
       showOnHome: input.showOnHome ?? true,
+      ...(indicativePrice && { indicativePrice }),
       parent,
       ancestors,
       order,
@@ -477,8 +513,12 @@ export async function createService(input: CreateServiceInput): Promise<AdminSer
 
 export async function updateService(id: string, input: UpdateServiceInput): Promise<AdminService> {
   const node = await findServiceOrThrow(id);
-  const { parentId, confirmSlugChange, ...fields } = input;
+  const { parentId, confirmSlugChange, indicativePrice, ...fields } = input;
   const update: Record<string, unknown> = { ...fields };
+  if (indicativePrice) {
+    const willBeSubService = parentId !== undefined ? Boolean(parentId) : Boolean(node.parent);
+    update.indicativePrice = await indicativePriceSetting(indicativePrice, willBeSubService);
+  }
   // An emptied slug keeps the current one (slugs are required).
   if (update.slug === '' || update.slug === node.slug) delete update.slug;
 

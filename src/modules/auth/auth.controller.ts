@@ -1,6 +1,8 @@
 import type { Request, Response } from 'express';
 import { getAuth } from '../../middlewares/auth.middleware.js';
+import { getRequestId } from '../../middlewares/request-context.middleware.js';
 import { getClient } from '../../middlewares/request-guard.middleware.js';
+import { recordAdminSessionEvent } from '../admin-access/audit.service.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
 import { deleteOwnAccount } from '../users/account-deletion.service.js';
@@ -53,6 +55,9 @@ export async function login(req: Request, res: Response) {
       : 'يجب تفعيل حسابك أولاً، وتعذر إرسال رمز التحقق حالياً. حاول إعادة الإرسال بعد قليل';
     throw ApiError.forbidden(message, { code: 'EMAIL_NOT_VERIFIED', details: result.ticket });
   }
+  if (result.session.user.role === 'admin') {
+    void recordAdminSessionEvent(result.session.user.id, 'auth.login', { requestId: getRequestId(res) ?? '', path: req.originalUrl.split('?')[0] ?? '', platform: getClient(res) });
+  }
   ApiResponse.success(res, { user: result.session.user, ...deliverSession(res, result.session.tokens) }, 'تم تسجيل الدخول بنجاح');
 }
 
@@ -76,8 +81,9 @@ export async function refresh(req: Request, res: Response) {
 export async function logout(req: Request, res: Response) {
   const isWeb = getClient(res) === 'web';
   const refreshToken = isWeb ? readRefreshCookie(req) : body<{ refreshToken?: string }>(req).refreshToken;
+  let userId: string | null = null;
   if (refreshToken) {
-    await revokeSessionByRefreshToken(refreshToken);
+    userId = await revokeSessionByRefreshToken(refreshToken);
   } else {
     // Fall back to the session of a still-valid access token.
     const bearer = req.get('authorization')?.split(' ')[1];
@@ -85,12 +91,14 @@ export async function logout(req: Request, res: Response) {
       try {
         const claims = verifyAccessToken(bearer);
         await revokeSessionById(claims.sessionId, claims.userId);
+        userId = claims.userId;
       } catch {
         /* already invalid: nothing to revoke */
       }
     }
   }
   if (isWeb) clearSessionCookies(res);
+  if (userId) void recordAdminSessionEvent(userId, 'auth.logout', { requestId: getRequestId(res) ?? '', path: req.originalUrl.split('?')[0] ?? '', platform: getClient(res) });
   ApiResponse.success(res, null, 'تم تسجيل الخروج');
 }
 

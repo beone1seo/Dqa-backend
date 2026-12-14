@@ -1,11 +1,14 @@
 import { Types } from 'mongoose';
 import { createLogger, serializeError } from '../../utils/logger.js';
+import { getAdminAccess } from '../admin-access/admin-access.js';
+import { hasPermission, type AdminPage } from '../admin-access/permissions.js';
 import { UserModel } from '../users/user.model.js';
 import { NotificationModel, toPublicNotification, visibleOn, type InboxPlatform } from './notification.model.js';
 import { publish, type UnreadCounts } from './notification.realtime.js';
 import { sendPush, type PushMessage } from './notification.sender.js';
 import {
   notificationContent,
+  type AdminInvitationTemplateContext,
   type AccountNotificationType,
   type ContactTemplateContext,
   type DocumentTemplateContext,
@@ -30,6 +33,8 @@ export interface NotificationEvent {
   contact?: ContactTemplateContext;
   /** Document upload notifications (admins). */
   document?: DocumentTemplateContext;
+  /** Dashboard administrator invitation. */
+  adminInvitation?: AdminInvitationTemplateContext;
 }
 
 export type PublishResult = { status: 'created'; id: string; push: 'sent' | 'skipped' | 'failed' } | { status: 'duplicate' } | { status: 'no-recipient' };
@@ -72,6 +77,7 @@ export async function createAndDeliver(event: NotificationEvent): Promise<Publis
     ...(event.review && { review: event.review }),
     ...(event.contact && { contact: event.contact }),
     ...(event.document && { document: event.document }),
+    ...(event.adminInvitation && { adminInvitation: event.adminInvitation }),
   });
   const id = new Types.ObjectId();
 
@@ -150,15 +156,27 @@ export function dispatchNotification(event: NotificationEvent): void {
   });
 }
 
+/** Dashboard page an admin notification opens: only administrators allowed to view it get it. */
+function adminPageOf(type: AccountNotificationType): AdminPage | null {
+  if (type.startsWith('review_request_')) return 'review-requests';
+  if (type.startsWith('contact_')) return 'messages';
+  if (type === 'documents_uploaded') return 'documents';
+  return null;
+}
+
 /**
- * The same event for every admin who can open the Dashboard (role admin, verified account: the
- * rule of requireAdmin). Fire-and-forget like dispatchNotification. `skip`: admins not to notify.
+ * The same event for every administrator who can open the Dashboard (verified account, active
+ * membership: the rule of requireAdmin) and may view the page the notification opens (owners: all).
+ * Fire-and-forget like dispatchNotification. `skip`: admins not to notify.
  */
 export function dispatchToAdmins(event: Omit<NotificationEvent, 'userId'>, skip?: (adminId: Types.ObjectId) => Promise<boolean>): void {
   setImmediate(() => {
     (async () => {
       const admins = await UserModel.find({ role: 'admin', isEmailVerified: true }, { _id: 1 }).lean();
+      const page = adminPageOf(event.type);
       for (const admin of admins) {
+        const access = await getAdminAccess(admin._id);
+        if (!access || (page && !hasPermission(access.permissions, page, 'view'))) continue;
         if (skip && (await skip(admin._id))) continue;
         dispatchNotification({ ...event, userId: admin._id });
       }

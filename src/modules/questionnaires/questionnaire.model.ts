@@ -1,6 +1,6 @@
 import { model, Schema, type Types } from 'mongoose';
 import { CONTACT_PREFERENCES, type ContactPreference } from '../reviews/review.constants.js';
-import { BLOCK_TONES, DEFAULT_OPTION_ICON, FLOW_ACTIONS, FLOW_ICONS, FLOW_LIMITS, type BlockTone, type FlowActionType } from './questionnaire.constants.js';
+import { BLOCK_TONES, DEFAULT_OPTION_ICON, FLOW_ACTIONS, FLOW_ICONS, FLOW_LIMITS, PRICING_RESULT_TYPES, type BlockTone, type FlowActionType, type PricingResultType } from './questionnaire.constants.js';
 
 /**
  * Questionnaires of the services ("أسئلة الخدمات"), managed in the Admin Dashboard.
@@ -66,6 +66,47 @@ const questionSchema = new Schema(
 questionSchema.index({ service: 1, order: 1 }, { name: 'by_service_order' });
 questionSchema.index({ 'options.action.service': 1 }, { name: 'by_option_service', sparse: true });
 
+/**
+ * What a pricing rule (or the fallback) leads to: a price list item ("أسعارنا", by id only: the
+ * amount, currency and description stay there) or, explicitly, no price.
+ */
+const pricingResultSchema = new Schema(
+  {
+    type: { type: String, enum: PRICING_RESULT_TYPES, required: true },
+    item: { type: Schema.Types.ObjectId, default: null },
+  },
+  { _id: false, strict: 'throw' },
+);
+
+/** One condition: the answer to `question` is one of `options` (existing question / answer ids). */
+const pricingConditionSchema = new Schema(
+  {
+    question: { type: Schema.Types.ObjectId, required: true },
+    options: { type: [Schema.Types.ObjectId], required: true },
+  },
+  { _id: false, strict: 'throw' },
+);
+
+/** A rule matches when every one of its conditions holds (AND); array order = priority. */
+const pricingRuleSchema = new Schema(
+  {
+    name: { type: String, trim: true, maxlength: 120, default: '' },
+    isActive: { type: Boolean, required: true, default: true },
+    conditions: { type: [pricingConditionSchema], default: [] },
+    result: { type: pricingResultSchema, required: true },
+  },
+  { _id: true, strict: 'throw' },
+);
+
+const pricingSchema = new Schema(
+  {
+    rules: { type: [pricingRuleSchema], default: [] },
+    /** Used when no active rule matches ('none' or absent = no price). */
+    fallback: { type: pricingResultSchema, default: null },
+  },
+  { _id: false, strict: 'throw' },
+);
+
 const flowSchema = new Schema(
   {
     service: { type: Schema.Types.ObjectId, ref: 'Service', required: true, immutable: true },
@@ -81,6 +122,11 @@ const flowSchema = new Schema(
     popupTitle: { type: String, trim: true, maxlength: 200, default: '' },
     /** Contact methods offered in the booking popup (in this order). */
     contactMethods: { type: [{ type: String, enum: CONTACT_PREFERENCES }], default: () => ['call', 'whatsapp', 'office'] },
+    /**
+     * Optional "السعر الاسترشادي" of the final step, chosen from the customer's answers
+     * (questionnaire-pricing.ts). Absent on older flows = no price.
+     */
+    pricing: { type: pricingSchema, default: undefined },
   },
   { timestamps: true, strict: 'throw', versionKey: false, collection: 'service_flows' },
 );
@@ -117,9 +163,25 @@ export interface FlowQuestionLean {
   createdAt: Date;
   updatedAt: Date;
 }
+export interface PricingResultLean {
+  type: PricingResultType;
+  item?: Types.ObjectId | null;
+}
+export interface PricingRuleLean {
+  _id: Types.ObjectId;
+  name: string;
+  isActive: boolean;
+  conditions: { question: Types.ObjectId; options: Types.ObjectId[] }[];
+  result: PricingResultLean;
+}
+export interface FlowPricingLean {
+  rules: PricingRuleLean[];
+  fallback?: PricingResultLean | null;
+}
 export interface ServiceFlowLean {
   _id: Types.ObjectId;
   service: Types.ObjectId;
+  pricing?: FlowPricingLean | null;
   isActive: boolean;
   intro: FlowBlock[];
   startQuestion?: Types.ObjectId | null;

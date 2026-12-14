@@ -4,6 +4,7 @@ import { requireClient } from '../../middlewares/request-guard.middleware.js';
 import { validateBody, validateParams } from '../../middlewares/validate.middleware.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
+import { listPriceOptions } from './indicative-price.js';
 import * as pricing from './pricing.service.js';
 import {
   createItemSchema,
@@ -58,6 +59,11 @@ const itemParams = (res: Response) => res.locals.params as ItemParams;
 const bySection = validateParams(sectionParamsSchema);
 const byItem = validateParams(itemParamsSchema);
 
+/** Items of the price list a "السعر الاسترشادي" can be linked to (services and questionnaire editors). */
+adminPricingRouter.get(
+  '/options',
+  asyncHandler(async (_req: Request, res: Response) => ApiResponse.success(res, { options: await listPriceOptions() })),
+);
 adminPricingRouter.get(
   '/',
   asyncHandler(async (_req: Request, res: Response) => ApiResponse.success(res, await pricing.getAdminPricing())),

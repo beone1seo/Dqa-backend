@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAdmin } from '../../middlewares/admin.middleware.js';
+import { adminAccessRouter } from '../admin-access/admin-access.routes.js';
 import { adminReviewsRouter } from '../reviews/reviews.routes.js';
 import { adminPagesRouter } from '../content/content.routes.js';
 import { adminSlugsRouter } from '../slugs/slugs.routes.js';
@@ -115,6 +116,8 @@ adminRouter.use(requireJson);
 
 // Slug availability (live validation in the Dashboard forms) and the old-address table.
 adminRouter.use(adminSlugsRouter);
+// Administrators, roles, invitations and the Logs (إدارة المسؤولين والصلاحيات).
+adminRouter.use(adminAccessRouter);
 // Any successful change of services or pages refreshes the website's server-side 301 rules.
 adminRouter.use(syncRedirectsAfterAdminWrites);
 adminRouter.get('/overview', asyncHandler(controller.overview));

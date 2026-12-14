@@ -65,3 +65,10 @@ export const FLOW_DEFAULTS = {
   actionLabel: 'احجز مع مكتب دقة',
   popupTitle: 'تحب فريق مكتب دقة يتواصل معاك إزاي؟',
 } as const;
+
+/** What a pricing rule leads to: a price list item, or explicitly no price. */
+export const PRICING_RESULT_TYPES = ['price', 'none'] as const;
+export type PricingResultType = (typeof PRICING_RESULT_TYPES)[number];
+
+/** Bounds of a flow's "السعر الاسترشادي" rules. */
+export const PRICING_LIMITS = { rules: 50, conditionsPerRule: 10, optionsPerCondition: 20 } as const;

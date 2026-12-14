@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, ensureIndexes } from './config/database.js';
 import { env } from './config/env.js';
+import { migrateExistingAdminsOnStartup } from './modules/admin-access/admin-access.js';
 import { ensureInitialCatalogOnStartup } from './modules/catalog/catalog-seed.js';
 import { ensureContentPagesOnStartup } from './modules/content/content-seed.js';
 import { ensureSeoDefaultsOnStartup } from './modules/seo/seo-defaults.js';
@@ -57,6 +58,8 @@ async function bootstrap(): Promise<void> {
 
   // 2b. A fresh database gets the original services catalogue and quick health check, once.
   //     Existing content is never touched; a failure is logged and does not stop the API.
+  // Every existing administrator keeps full access as an owner (admin roles and permissions).
+  await migrateExistingAdminsOnStartup();
   await ensureInitialCatalogOnStartup();
   await ensureContentPagesOnStartup();
   // Original SEO defaults of the built-in pages, stored once (restored by "عودة للوضع الافتراضي").

@@ -24,6 +24,9 @@
  *  - complete-profile:     the establishment details form
  *  - admin-contact-message: a conversation in the Admin Dashboard, `params.id` (admins, website)
  *  - admin-documents:      the documents of the customer who uploaded document `params.id` (admins, website)
+ *  - admin-invitation:     an invitation to join the Dashboard administrators, `params.invitation` =
+ *                          its reference. The reference is bound to the invited account: it grants
+ *                          nothing by itself (accepting needs that account's session, once).
  */
 export const NOTIFICATION_DESTINATIONS = [
   'home',
@@ -44,6 +47,7 @@ export const NOTIFICATION_DESTINATIONS = [
   'complete-profile',
   'admin-contact-message',
   'admin-documents',
+  'admin-invitation',
 ] as const;
 export type NotificationDestination = (typeof NOTIFICATION_DESTINATIONS)[number];
 

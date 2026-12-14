@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { objectId } from '../catalog/services.validation.js';
 import { CONTACT_PREFERENCES } from '../reviews/review.constants.js';
-import { BLOCK_TONES, FLOW_ICONS, FLOW_LIMITS } from './questionnaire.constants.js';
+import { BLOCK_TONES, FLOW_ICONS, FLOW_LIMITS, PRICING_LIMITS, PRICING_RESULT_TYPES } from './questionnaire.constants.js';
 
 const text = (max: number) =>
   z
@@ -86,3 +86,36 @@ export type QuestionInput = z.infer<typeof questionSchema>;
 export type QuestionUpdateInput = z.infer<typeof questionUpdateSchema>;
 export type SettingsInput = z.infer<typeof settingsSchema>;
 export type AnswerInput = z.infer<typeof answer>;
+
+// ---------------------------------------------------------------- "السعر الاسترشادي"
+
+const pricingResult = z
+  .strictObject({
+    type: z.enum(PRICING_RESULT_TYPES, { error: 'اختر سعراً أو "بدون سعر"' }),
+    itemId: objectId.nullable().optional(),
+  })
+  .refine((value) => value.type === 'none' || Boolean(value.itemId), { path: ['itemId'], message: 'اختر سعراً من قائمة الأسعار' });
+
+const pricingCondition = z.strictObject({
+  questionId: objectId,
+  optionIds: z.array(objectId).min(1, 'اختر إجابة واحدة على الأقل').max(PRICING_LIMITS.optionsPerCondition, 'عدد الإجابات كبير جداً'),
+});
+
+const pricingRule = z.strictObject({
+  /** Existing rule (kept id) or absent for a new one. */
+  id: objectId.optional(),
+  name: z.string().trim().max(120, 'اسم القاعدة طويل جداً').optional(),
+  isActive: z.boolean({ error: 'قيمة غير صالحة' }),
+  conditions: z.array(pricingCondition).min(1, 'أضف شرطاً واحداً على الأقل').max(PRICING_LIMITS.conditionsPerRule, 'عدد الشروط كبير جداً'),
+  result: pricingResult,
+});
+
+/** PUT /api/admin/questionnaires/:serviceId/pricing: the whole configuration (array order = priority). */
+export const pricingSchema = z.strictObject({
+  rules: z.array(pricingRule).max(PRICING_LIMITS.rules, 'عدد القواعد كبير جداً'),
+  fallback: pricingResult.nullable(),
+});
+export type PricingInput = z.infer<typeof pricingSchema>;
+
+/** POST /api/services/:serviceId/questionnaire/price */
+export const priceRequestSchema = z.strictObject({ answers: answersSchema });

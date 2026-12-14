@@ -94,6 +94,14 @@ const serviceFields = {
   showOnHome: z.boolean({ error: 'قيمة غير صالحة' }).optional(),
   /** null / absent = main service. */
   parentId: objectId.nullable().optional(),
+  /** Sub-services: "السعر الاسترشادي" taken from an item of the price list ("أسعارنا"). */
+  indicativePrice: z
+    .strictObject({
+      enabled: z.boolean({ error: 'قيمة غير صالحة' }),
+      itemId: objectId.nullable(),
+    })
+    .refine((value) => !value.enabled || Boolean(value.itemId), { path: ['itemId'], message: 'اختر سعراً من قائمة الأسعار' })
+    .optional(),
 };
 
 export const createServiceSchema = z.strictObject(serviceFields);

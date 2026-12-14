@@ -5,7 +5,9 @@ import { existingServiceIds, getPublicSlugPaths } from '../catalog/services.serv
 import { CONTACT_PREFERENCE_LABELS, CONTACT_PREFERENCES, type ContactPreference } from '../reviews/review.constants.js';
 import { FLOW_DEFAULTS, FLOW_LIMITS, type FlowActionType } from './questionnaire.constants.js';
 import { ServiceFlowModel, ServiceQuestionModel, type FlowBlock, type FlowOptionLean, type FlowQuestionLean, type ServiceFlowLean } from './questionnaire.model.js';
-import type { AnswerInput, BlockInput, FlowOptionInput, QuestionInput, QuestionUpdateInput, SettingsInput } from './questionnaire.validation.js';
+import type { IndicativePrice } from '../pricing/indicative-price.js';
+import { adminPricingView, priceForAnswers, pricingConfigured, storedPricing } from './questionnaire-pricing.js';
+import type { AnswerInput, BlockInput, FlowOptionInput, PricingInput, QuestionInput, QuestionUpdateInput, SettingsInput } from './questionnaire.validation.js';
 
 /**
  * Service questionnaires: the public flow, the server-side check of a customer's answers, and the
@@ -42,6 +44,11 @@ export interface PublicFlow {
   result: { title: string; text: string };
   actionLabel: string;
   popup: { title: string; contactMethods: { value: ContactPreference; label: string }[] };
+  /**
+   * Some answers can lead to an "السعر الاسترشادي" on the final step: the client then asks
+   * POST /api/services/:id/questionnaire/price with the answers (the rules stay on the server).
+   */
+  hasIndicativePrice: boolean;
 }
 
 const serviceNotFound = () => ApiError.notFound('الخدمة غير موجودة أو غير متاحة', { code: 'SERVICE_NOT_FOUND' });
@@ -112,6 +119,7 @@ export async function getPublicFlow(serviceId: string): Promise<PublicFlow> {
     result: { title: flow?.resultTitle || FLOW_DEFAULTS.resultTitle, text: flow?.resultText || FLOW_DEFAULTS.resultText },
     actionLabel: flow?.actionLabel || (await inheritedActionLabel(node)) || FLOW_DEFAULTS.actionLabel,
     popup: { title: flow?.popupTitle || FLOW_DEFAULTS.popupTitle, contactMethods: methods.map((value) => ({ value, label: CONTACT_PREFERENCE_LABELS[value] })) },
+    hasIndicativePrice: pricingConfigured(flow?.pricing),
   };
 }
 
@@ -133,10 +141,17 @@ export interface AnswerSnapshot {
  */
 export async function resolveAnswers(serviceId: string, answers: AnswerInput[], contactPreference: ContactPreference): Promise<AnswerSnapshot[]> {
   const flow = await getPublicFlow(serviceId);
-  if (!flow.available) throw ApiError.conflict('أسئلة هذه الخدمة غير متاحة حالياً، يمكنك التواصل معنا مباشرة', { code: 'QUESTIONNAIRE_UNAVAILABLE' });
+  if (!flow.available) throw unavailable();
   if (!flow.popup.contactMethods.some((method) => method.value === contactPreference)) {
     throw ApiError.validation({ contactPreference: 'طريقة التواصل المختارة غير متاحة لهذه الخدمة' });
   }
+  return walkAnswers(flow, answers);
+}
+
+const unavailable = () => ApiError.conflict('أسئلة هذه الخدمة غير متاحة حالياً، يمكنك التواصل معنا مباشرة', { code: 'QUESTIONNAIRE_UNAVAILABLE' });
+
+/** Follows answers through a public flow from its first question to its end (see resolveAnswers). */
+function walkAnswers(flow: PublicFlow, answers: AnswerInput[]): AnswerSnapshot[] {
   const changed = () => ApiError.conflict('تم تحديث أسئلة هذه الخدمة، يرجى الإجابة عليها مرة أخرى', { code: 'QUESTIONNAIRE_CHANGED' });
   const incomplete = () => ApiError.conflict('أجب عن جميع الأسئلة قبل إرسال الطلب', { code: 'QUESTIONNAIRE_INCOMPLETE' });
   const byId = new Map(flow.questions.map((question) => [question.id, question]));
@@ -157,6 +172,21 @@ export async function resolveAnswers(serviceId: string, answers: AnswerInput[], 
   }
   if (current) throw incomplete();
   return snapshots;
+}
+
+/**
+ * "السعر الاسترشادي" of the final step for the customer's answers. The answers are checked exactly
+ * like a submission's (a complete, valid path of the current flow); nothing is stored and the
+ * answers, the recommendation and the booking are not affected. `price` null = no price is shown.
+ */
+export async function indicativePriceFor(serviceId: string, answers: AnswerInput[]): Promise<{ price: IndicativePrice | null }> {
+  const flow = await getPublicFlow(serviceId);
+  if (!flow.available) throw unavailable();
+  const path = walkAnswers(flow, answers);
+  if (!flow.hasIndicativePrice) return { price: null };
+  const stored = (await ServiceFlowModel.findOne({ service: oid(serviceId), isActive: true }, { pricing: 1 }).lean()) as unknown as Pick<ServiceFlowLean, 'pricing'> | null;
+  const answered = new Map(path.map((answer) => [answer.questionId.toString(), answer.optionId.toString()]));
+  return { price: await priceForAnswers(stored?.pricing, answered) };
 }
 
 // ---------------------------------------------------------------- admin
@@ -320,7 +350,18 @@ export async function getAdminFlow(serviceId: string) {
     defaults: { ...FLOW_DEFAULTS, actionLabel: (await inheritedActionLabel(node)) || FLOW_DEFAULTS.actionLabel },
     questions,
     warnings: warningsOf(settings, questions, new Set(paths.keys())),
+    /** "السعر الاسترشادي" rules of the final step (questionnaire-pricing.ts). */
+    pricing: await adminPricingView(flow?.pricing, stored),
   };
+}
+
+/** Replaces the flow's "السعر الاسترشادي" configuration (rules in priority order + fallback). */
+export async function updatePricing(serviceId: string, input: PricingInput) {
+  const node = await serviceOrThrow(serviceId);
+  const pricing = await storedPricing(input, await questionsOf(node._id, false));
+  await flowDocument(node._id);
+  await ServiceFlowModel.updateOne({ service: node._id }, { $set: { pricing } }, { runValidators: true });
+  return getAdminFlow(serviceId);
 }
 
 const questionNotFound = () => ApiError.notFound('السؤال غير موجود', { code: 'QUESTION_NOT_FOUND' });

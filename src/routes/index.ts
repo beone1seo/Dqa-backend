@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { adminRouter } from '../modules/admin/admin.routes.js';
+import { adminInvitationsRouter } from '../modules/admin-access/admin-access.routes.js';
 import { authRouter } from '../modules/auth/auth.routes.js';
 import { catalogRouter } from '../modules/catalog/catalog.routes.js';
 import { documentsRouter } from '../modules/documents/documents.routes.js';
@@ -47,6 +48,8 @@ apiRouter.use('/calculators', calculatorsRouter);
 apiRouter.use('/contact', contactRouter);
 // Admin Dashboard (role admin only).
 apiRouter.use('/admin', adminRouter);
+// An invited account opens and answers its Dashboard invitation (signed in, any role).
+apiRouter.use('/admin-invitations', adminInvitationsRouter);
 // Public services catalogue and quick health check (GET /api/services, GET /api/health-check).
 apiRouter.use(catalogRouter);
 // Guided questions of a service (GET /api/services/:serviceId/questionnaire), signed-in users only.
