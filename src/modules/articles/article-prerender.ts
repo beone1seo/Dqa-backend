@@ -199,7 +199,7 @@ let timer: NodeJS.Timeout | null = null;
 
 export function scheduleArticlePrerender(): void {
   if (state.status === 'disabled') return;
-  state.status = 'pending';
+  Object.assign(state, { status: 'pending', failure: null });
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
@@ -216,16 +216,19 @@ export function startArticlePrerender(): void {
 }
 
 /**
- * Dashboard hook on the articles routes: remembers this API's public origin (authenticated admin
- * request, behind the trusted proxy) and, once a change succeeded, refreshes the prerendered pages.
- * SEO changes of the list page ("إدارة SEO" > المقالات) are picked up the same way.
+ * Dashboard hook on the articles routes: remembers this API's public origin when API_PUBLIC_URL is
+ * not set (any authenticated admin request, reads included, behind the trusted proxy) and, once a
+ * change succeeded, refreshes the prerendered pages. SEO changes of the list page ("إدارة SEO" >
+ * المقالات) are picked up the same way. The run at server start comes before any request, so when it
+ * stopped for lack of an origin it is repeated as soon as the origin is known.
  */
 export function prerenderAfterArticleWrites(req: Request, res: Response, next: NextFunction): void {
+  if (!env.apiPublicUrl) {
+    const host = req.get('host');
+    if (host && /^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) observedApiOrigin = `${req.protocol}://${host}`;
+    if (observedApiOrigin && env.siteUrl && state.failure === 'NO_ORIGIN') scheduleArticlePrerender();
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD' && /^\/(articles|seo\/pages\/articles)(\/|$)/.test(req.path)) {
-    if (!env.apiPublicUrl) {
-      const host = req.get('host');
-      if (host && /^[A-Za-z0-9.-]+(:\d+)?$/.test(host)) observedApiOrigin = `${req.protocol}://${host}`;
-    }
     res.once('finish', () => {
       if (res.statusCode < 400) scheduleArticlePrerender();
     });
