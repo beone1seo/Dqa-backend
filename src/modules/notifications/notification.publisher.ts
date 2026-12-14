@@ -32,7 +32,7 @@ export interface NotificationEvent {
   document?: DocumentTemplateContext;
 }
 
-export type PublishResult = { status: 'created'; id: string; push: 'sent' | 'skipped' | 'failed' } | { status: 'duplicate' };
+export type PublishResult = { status: 'created'; id: string; push: 'sent' | 'skipped' | 'failed' } | { status: 'duplicate' } | { status: 'no-recipient' };
 
 export const isDuplicateKey = (error: unknown) => (error as { code?: number })?.code === 11000;
 
@@ -63,6 +63,8 @@ async function pushAllowed(userId: Types.ObjectId): Promise<boolean> {
  */
 export async function createAndDeliver(event: NotificationEvent): Promise<PublishResult> {
   const user = new Types.ObjectId(event.userId.toString());
+  // A deleted account (e.g. an update on a request kept after its customer left) gets no inbox entry.
+  if (!(await UserModel.exists({ _id: user }))) return { status: 'no-recipient' };
   const at = event.at ?? new Date();
   const content = notificationContent(event.type, {
     at,

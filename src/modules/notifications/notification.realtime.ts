@@ -89,7 +89,18 @@ export function publish(userId: string, update: InboxUpdate): void {
   }
 }
 
-export const hasOpenStreams = (userId: string) => (streams.get(userId)?.size ?? 0) > 0;
+/** Ends every open stream of the user at once (account deleted). Never throws. */
+export function closeStreams(userId: string): void {
+  for (const res of streams.get(userId)?.keys() ?? []) {
+    try {
+      res.end();
+    } catch {
+      /* already closed */
+    }
+  }
+}
+
+export const hasOpenStreams =(userId: string) => (streams.get(userId)?.size ?? 0) > 0;
 
 export const openStreamCount = (userId?: string) =>
   userId ? (streams.get(userId)?.size ?? 0) : [...streams.values()].reduce((total, set) => total + set.size, 0);

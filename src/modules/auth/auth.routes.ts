@@ -8,6 +8,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import * as controller from './auth.controller.js';
 import {
   changePasswordSchema,
+  deleteAccountSchema,
   emailOnlySchema,
   emailOtpSchema,
   loginSchema,
@@ -653,3 +654,50 @@ authRouter.post('/reset-password', rl.resetPassword.ip, validateBody(resetPasswo
  *         $ref: '#/components/responses/TooManyRequests'
  */
 authRouter.post('/change-password', rl.changePassword.ip, requireAuth, validateBody(changePasswordSchema), asyncHandler(controller.changePassword));
+/**
+ * @openapi
+ * /api/auth/delete-account:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Delete the signed-in user's own account
+ *     description: >-
+ *       Deletes the account of the current session only (the id comes from the session, never from the request).
+ *       Requires `{ "confirm": true }`. Every session of the account is revoked first, then push subscriptions,
+ *       personal documents and their files, contact conversations, notifications and the account itself are
+ *       deleted. Service requests that reached a price quotation are kept as the office's business record, with
+ *       the customer's personal details and conversation removed (`retainedRequests`); every other request is
+ *       deleted. Web session cookies are cleared. After success every token of the account is refused (401),
+ *       so a repeated request cannot act on the account. Admin accounts cannot be deleted here (403).
+ *     security:
+ *       - BearerAuth: []
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [confirm]
+ *             additionalProperties: false
+ *             properties:
+ *               confirm: { type: boolean, enum: [true] }
+ *     responses:
+ *       200:
+ *         description: Account deleted (`data.deleted`, `data.retainedRequests`).
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         description: Admin account (ADMIN_ACCOUNT_DELETION_FORBIDDEN) or rejected request.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       415:
+ *         $ref: '#/components/responses/UnsupportedMediaType'
+ *       422:
+ *         $ref: '#/components/responses/ValidationFailed'
+ *       429:
+ *         $ref: '#/components/responses/TooManyRequests'
+ */
+authRouter.post('/delete-account', rl.deleteAccount.ip, requireAuth, validateBody(deleteAccountSchema), asyncHandler(controller.deleteAccount));

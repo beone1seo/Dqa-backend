@@ -3,6 +3,7 @@ import { getAuth } from '../../middlewares/auth.middleware.js';
 import { getClient } from '../../middlewares/request-guard.middleware.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
+import { deleteOwnAccount } from '../users/account-deletion.service.js';
 import { clearSessionCookies, readRefreshCookie, setSessionCookies } from './auth.cookies.js';
 import * as auth from './auth.service.js';
 import type { ChangePasswordInput, EmailOtpInput, LoginInput, RegisterInput, ResetPasswordInput } from './auth.validation.js';
@@ -111,6 +112,13 @@ export async function resetPassword(req: Request, res: Response) {
   await auth.resetPassword(body<ResetPasswordInput>(req));
   if (getClient(res) === 'web') clearSessionCookies(res);
   ApiResponse.success(res, null, 'تم تغيير كلمة المرور بنجاح');
+}
+
+/** Deletes the signed-in user's own account (never another one: the id comes from the session). */
+export async function deleteAccount(_req: Request, res: Response) {
+  const result = await deleteOwnAccount(getAuth(res).userId);
+  if (getClient(res) === 'web') clearSessionCookies(res);
+  ApiResponse.success(res, result, 'تم حذف الحساب');
 }
 
 export async function changePassword(req: Request, res: Response) {

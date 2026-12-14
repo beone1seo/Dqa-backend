@@ -146,6 +146,11 @@ const reviewRequestSchema = new Schema(
     },
     /** Admin handling the request (optional). */
     assignedAdmin: { type: Schema.Types.ObjectId, ref: 'User', default: undefined },
+    /**
+     * The customer deleted their account: the request was kept (it reached a quotation) with the
+     * customer's personal details removed (modules/users/account-deletion.service.ts).
+     */
+    customerDeletedAt: { type: Date, default: undefined },
   },
   { timestamps: true, strict: 'throw', versionKey: false, collection: 'review_requests' },
 );

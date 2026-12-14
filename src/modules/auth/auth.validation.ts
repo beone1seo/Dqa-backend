@@ -171,6 +171,11 @@ export const changePasswordSchema = z
     }
   });
 
+/** Account deletion: the explicit confirmation of the "تأكيد حذف الحساب" dialog. */
+export const deleteAccountSchema = z.strictObject({
+  confirm: z.literal(true, { error: 'يجب تأكيد حذف الحساب' }),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type EmailOtpInput = z.infer<typeof emailOtpSchema>;

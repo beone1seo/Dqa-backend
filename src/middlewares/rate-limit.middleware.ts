@@ -66,6 +66,8 @@ export const rateLimiters = {
   },
   resetPassword: { ip: limiter('reset-ip', 15 * MINUTE, 10 * scale) },
   changePassword: { ip: limiter('change-password-ip', 15 * MINUTE, 10 * scale) },
+  /** Deleting the signed-in user's own account. */
+  deleteAccount: { ip: limiter('delete-account-ip', 15 * MINUTE, 10 * scale) },
   session: { ip: limiter('session-ip', 15 * MINUTE, 120 * scale) },
   /** The signed-in user's own profile: reading, and saving changes. */
   profile: { ip: limiter('profile-ip', 15 * MINUTE, 300 * scale) },
