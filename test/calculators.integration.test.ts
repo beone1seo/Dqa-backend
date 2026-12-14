@@ -126,7 +126,9 @@ async function account(email: string): Promise<{ session: Session; userId: strin
   return { session: { token: login.json!.data.tokens.accessToken }, userId: verify.json!.data.user.id };
 }
 
-const calc = (key: string, body: unknown) => call(`/api/calculators/tools/${key}/calculate`, { body });
+/** The calculator is for signed-in users only: its API is called with the customer's session. */
+const asUser = (path: string, options: Parameters<typeof call>[1] = {}) => call(path, { as: customer.session, ...options });
+const calc = (key: string, body: unknown) => asUser(`/api/calculators/tools/${key}/calculate`, { body });
 
 let admin: Awaited<ReturnType<typeof account>>;
 let customer: Awaited<ReturnType<typeof account>>;
@@ -138,18 +140,41 @@ describe('calculators', () => {
     customer = await account('calc-customer@example.com');
   });
 
-  describe('public pages (guests)', () => {
+  describe('calculator pages (signed-in users only)', () => {
+    it('answers guests and invalid sessions with 401 on every calculator endpoint', async () => {
+      const endpoints: [string, { method?: string; body?: unknown }][] = [
+        ['/api/calculators', {}],
+        ['/api/calculators/pages/tax', {}],
+        ['/api/calculators/pages/advisor', {}],
+        ['/api/calculators/pages/references', {}],
+        ['/api/calculators/tools/vat/calculate', { body: { amount: 1000, option: 'general' } }],
+        ['/api/calculators/tools/advisor-audits/calculate', { body: { answers: { q1: 'o1', q2: 'o1' } } }],
+      ];
+      for (const [path, options] of endpoints) {
+        for (const client of ['web', 'mobile'] as const) {
+          const guest = await call(path, { ...options, client });
+          assert.equal(guest.status, 401, `${client} guest ${path}`);
+          assert.equal(guest.json!.code, 'AUTH_REQUIRED');
+          assert.ok(!guest.text.includes('الحاسبات الضريبية') && !guest.text.includes('"result"'), 'no calculator data for guests');
+        }
+        assert.equal((await call(path, { ...options, as: { token: 'not-a-valid-token' } })).status, 401, `invalid token ${path}`);
+        assert.equal((await asUser(path, options)).status, 200, `signed in ${path}`);
+      }
+      // The admin management API keeps its own rule: customers are refused.
+      assert.equal((await call('/api/admin/calculators', { as: customer.session })).status, 403);
+    });
+
     it('lists the three pages and serves each with its tools', async () => {
-      const index = await call('/api/calculators', { client: 'web' });
+      const index = await asUser('/api/calculators', { client: 'web' });
       assert.equal(index.status, 200, index.text);
       assert.equal(index.json!.data.settings.title, 'الآلة الحاسبة');
       assert.deepEqual(index.json!.data.pages.map((page: any) => page.key), ['tax', 'advisor', 'references']);
 
-      const tax = await call('/api/calculators/pages/tax');
+      const tax = await asUser('/api/calculators/pages/tax');
       assert.deepEqual(tax.json!.data.tools.map((tool: any) => tool.key), ['simplified-tax', 'withholding-tax', 'vat']);
-      const advisor = await call('/api/calculators/pages/advisor');
+      const advisor = await asUser('/api/calculators/pages/advisor');
       assert.equal(advisor.json!.data.tools.length, 6, 'situation question + five advisors');
-      const references = await call('/api/calculators/pages/references');
+      const references = await asUser('/api/calculators/pages/references');
       const comparison = references.json!.data.tools.find((tool: any) => tool.key === 'entity-comparison');
       assert.equal(comparison.config.columns.length, 4);
       assert.equal(comparison.config.rows.length, 6);
@@ -158,9 +183,9 @@ describe('calculators', () => {
     });
 
     it('never sends advisor outcomes or internal rates with the page', async () => {
-      const advisor = await call('/api/calculators/pages/advisor');
+      const advisor = await asUser('/api/calculators/pages/advisor');
       assert.ok(!advisor.text.includes(WORKBOOK_TEXTS[WORKBOOK_ADVISORS[0]!.outcomes[0]!.table[0]]!), 'no workbook output in the page data');
-      const tax = await call('/api/calculators/pages/tax');
+      const tax = await asUser('/api/calculators/pages/tax');
       const withholding = tax.json!.data.tools.find((tool: any) => tool.key === 'withholding-tax');
       assert.equal(withholding.config.options[0].rate, undefined);
     });
@@ -486,25 +511,25 @@ describe('calculators', () => {
       const disabled = await calc('vat', { amount: 100, option: 'general' });
       assert.equal(disabled.status, 409);
       assert.equal(disabled.json!.code, 'CALCULATOR_DISABLED');
-      const page = (await call('/api/calculators/pages/tax')).json!.data.tools.find((tool: any) => tool.key === 'vat');
+      const page = (await asUser('/api/calculators/pages/tax')).json!.data.tools.find((tool: any) => tool.key === 'vat');
       assert.equal(page.isEnabled, false);
       assert.equal(page.config, null);
 
       await call('/api/admin/calculators/tools/vat', { method: 'PATCH', body: { isEnabled: true, isVisible: false }, ...admin_ });
       assert.equal((await calc('vat', { amount: 100, option: 'general' })).status, 404);
       await call('/api/admin/calculators/tools/vat', { method: 'PATCH', body: { isVisible: true, texts: { amountLabel: 'المبلغ' } }, ...admin_ });
-      const texts = (await call('/api/calculators/pages/tax')).json!.data.tools.find((tool: any) => tool.key === 'vat').texts;
+      const texts = (await asUser('/api/calculators/pages/tax')).json!.data.tools.find((tool: any) => tool.key === 'vat').texts;
       assert.equal(texts.amountLabel, 'المبلغ');
       assert.equal((await call('/api/admin/calculators/tools/vat', { method: 'PATCH', body: { texts: { unknown: 'x' } }, ...admin_ })).status, 422);
 
       await call('/api/admin/calculators/pages/references', { method: 'PATCH', body: { isVisible: false }, ...admin_ });
-      assert.equal((await call('/api/calculators/pages/references')).status, 404);
-      assert.deepEqual((await call('/api/calculators')).json!.data.pages.map((p: any) => p.key), ['tax', 'advisor']);
+      assert.equal((await asUser('/api/calculators/pages/references')).status, 404);
+      assert.deepEqual((await asUser('/api/calculators')).json!.data.pages.map((p: any) => p.key), ['tax', 'advisor']);
       await call('/api/admin/calculators/pages/references', { method: 'PATCH', body: { isVisible: true }, ...admin_ });
 
       const reorder = await call('/api/admin/calculators/pages/reorder', { method: 'PUT', body: { orderedKeys: ['references', 'tax', 'advisor'] }, ...admin_ });
       assert.equal(reorder.status, 200, reorder.text);
-      assert.deepEqual((await call('/api/calculators')).json!.data.pages.map((p: any) => p.key), ['references', 'tax', 'advisor']);
+      assert.deepEqual((await asUser('/api/calculators')).json!.data.pages.map((p: any) => p.key), ['references', 'tax', 'advisor']);
     });
 
     it('changes advisor options and keeps the combinations in step', async () => {
@@ -552,10 +577,10 @@ describe('calculators', () => {
         ...admin_,
       });
       assert.equal(good.status, 200, good.text);
-      const calendar = (await call('/api/calculators/pages/references')).json!.data.tools.find((tool: any) => tool.key === 'tax-calendar');
+      const calendar = (await asUser('/api/calculators/pages/references')).json!.data.tools.find((tool: any) => tool.key === 'tax-calendar');
       assert.equal(calendar.config.entries.length, 1);
       await call('/api/admin/calculators/tools/tax-calendar/restore', { body: { confirm: true }, ...admin_ });
-      const back = (await call('/api/calculators/pages/references')).json!.data.tools.find((tool: any) => tool.key === 'tax-calendar');
+      const back = (await asUser('/api/calculators/pages/references')).json!.data.tools.find((tool: any) => tool.key === 'tax-calendar');
       assert.equal(back.config.entries.length, 9);
     });
   });

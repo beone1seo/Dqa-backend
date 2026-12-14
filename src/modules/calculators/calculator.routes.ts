@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from 'express';
+import { requireAuth } from '../../middlewares/auth.middleware.js';
 import { rateLimiters as rl } from '../../middlewares/rate-limit.middleware.js';
 import { rejectOperatorInjection, requireClient, requireJson } from '../../middlewares/request-guard.middleware.js';
 import { validateBody, validateParams, validateQuery } from '../../middlewares/validate.middleware.js';
@@ -29,7 +30,7 @@ import {
 /**
  * "الآلة الحاسبة" (DQA_Dynamic_Client_System_v13.xlsx).
  *
- * Public (website and mobile app, guests included):
+ * Signed-in users only (website and mobile app; guests and signed-out visitors get 401 AUTH_REQUIRED):
  *   GET  /api/calculators                         main page: texts and visible pages (with tool titles)
  *   GET  /api/calculators/pages/:key              tax | advisor | references: the page's visible tools
  *   POST /api/calculators/tools/:key/calculate    { amount, option } (tax) | { answers } (advisor)
@@ -72,8 +73,9 @@ calculatorsRouter.get(
   '/',
   requireClient,
   rl.catalog.ip,
+  requireAuth,
   asyncHandler(async (_req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'private, no-cache');
     ApiResponse.success(res, await calculators.getPublicIndex());
   }),
 );
@@ -82,9 +84,10 @@ calculatorsRouter.get(
   '/pages/:key',
   requireClient,
   rl.catalog.ip,
+  requireAuth,
   validateParams(pageParamsSchema),
   asyncHandler(async (_req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'private, no-cache');
     ApiResponse.success(res, await calculators.getPublicPage(pageKey(res)));
   }),
 );
@@ -93,6 +96,7 @@ calculatorsRouter.post(
   '/tools/:key/calculate',
   requireClient,
   rl.calculate.ip,
+  requireAuth,
   requireJson,
   rejectOperatorInjection,
   validateParams(toolParamsSchema),
