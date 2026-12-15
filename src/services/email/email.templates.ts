@@ -1,13 +1,14 @@
-import { fileURLToPath } from 'node:url';
 import type { OtpPurpose } from '../../modules/auth/models/otp.model.js';
-import type { EmailAttachment } from './email.service.js';
+import { EMAIL_LOGO, emailAssetUrl } from './email-assets.js';
 
 /**
  * Branded DQA one-time-code email (Arabic, RTL).
  *
- * Built for email clients: table layout, inline styles, no web fonts or remote images (the logo is
- * an inline CID attachment, shown even when remote images are blocked), a mobile media query and a
- * plain-text alternative. The code is only placed in the message body: never in the subject or the
+ * Built for email clients: table layout, inline styles, no web fonts, a mobile media query and a
+ * plain-text alternative. The only image is the logo, loaded from an absolute HTTPS address of the
+ * public API (email-assets.ts) with fixed width, height and alt text; the brand name is also written
+ * as text next to it, so the header still reads correctly when images are blocked. No attachment:
+ * a transactional message stays a simple text + HTML email. The code is only placed in the message body: never in the subject or the
  * preheader, so it does not appear in inbox previews or lock-screen notifications.
  */
 
@@ -26,8 +27,6 @@ export const BRAND = {
   page: '#EEF1F6',
 } as const;
 
-const LOGO_CID = 'dqa-logo@dqa';
-const LOGO_PATH = fileURLToPath(new URL('../../../assets/email/dqa-logo-white.png', import.meta.url));
 
 type PurposeCopy = {
   subject: string;
@@ -75,7 +74,18 @@ export interface OtpEmailParams {
   ttlMinutes: number;
 }
 
-export function otpEmail(params: OtpEmailParams): { subject: string; text: string; html: string; attachments: EmailAttachment[] } {
+/** Header logo cell (empty when the API's public HTTPS origin is not configured: no broken image). */
+function logoCell(): string {
+  const src = emailAssetUrl(EMAIL_LOGO.file);
+  if (!src) return '';
+  const { width, height, alt } = EMAIL_LOGO;
+  return `<td valign="middle" width="${width}" style="padding-left:12px;">
+                  <img src="${escapeHtml(src)}" width="${width}" height="${height}" alt="${escapeHtml(alt)}" style="display:block;width:${width}px;height:${height}px;max-width:${width}px;border:0;outline:none;text-decoration:none;border-radius:10px;font-family:Tahoma,Arial,sans-serif;font-size:12px;color:#FFFFFF;">
+                </td>
+                `;
+}
+
+export function otpEmail(params: OtpEmailParams): { subject: string; text: string; html: string } {
   const copy = COPY[params.purpose];
   const validity = `تنتهي صلاحية هذا الرمز خلال ${minutesLabel(params.ttlMinutes)}، ويمكن استخدامه مرة واحدة فقط.`;
   const year = new Date().getFullYear();
@@ -139,10 +149,7 @@ export function otpEmail(params: OtpEmailParams): { subject: string; text: strin
           <td class="dqa-head-pad" style="background:${BRAND.navyDeep};border-radius:16px 16px 0 0;padding:24px 32px;" align="right">
             <table role="presentation" cellpadding="0" cellspacing="0" border="0" dir="rtl">
               <tr>
-                <td valign="middle" style="padding-left:12px;">
-                  <img src="cid:${LOGO_CID}" width="44" height="44" alt="DQA" style="display:block;width:44px;height:44px;border:0;outline:none;">
-                </td>
-                <td valign="middle" style="font-family:Tahoma,Arial,sans-serif;text-align:right;">
+                ${logoCell()}<td valign="middle" style="font-family:Tahoma,Arial,sans-serif;text-align:right;">
                   <div style="font-size:18px;line-height:24px;font-weight:700;color:#FFFFFF;">${BRAND.name} <span style="font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:1.5px;color:${BRAND.orange};">${BRAND.latin}</span></div>
                   <div style="font-size:12px;line-height:18px;color:#B4C7EC;">للحلول المالية والمراجعة</div>
                 </td>
@@ -207,10 +214,5 @@ export function otpEmail(params: OtpEmailParams): { subject: string; text: strin
 </body>
 </html>`;
 
-  return {
-    subject,
-    text,
-    html,
-    attachments: [{ filename: 'dqa-logo.png', path: LOGO_PATH, cid: LOGO_CID, contentType: 'image/png' }],
-  };
+  return { subject, text, html };
 }

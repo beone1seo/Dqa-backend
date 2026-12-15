@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../../config/env.js';
+import { EMAIL_LOGO, emailAssetUrl } from './email-assets.js';
 import { generateToken, maskEmail } from '../../utils/crypto.js';
 import { createLogger } from '../../utils/logger.js';
 
@@ -92,10 +93,42 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
   }
 
   try {
-    await getTransporter().sendMail({ from: env.email.from, to: message.to, subject: message.subject, text: message.text, html: message.html, attachments: message.attachments });
+    await getTransporter().sendMail({
+      from: env.email.from,
+      ...(env.email.replyTo && { replyTo: env.email.replyTo }),
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+      ...(message.attachments?.length && { attachments: message.attachments }),
+      // Automatic, transactional message (RFC 3834): no auto-replies (out-of-office) back to it.
+      headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'OOF, AutoReply' },
+    });
   } catch (error) {
     log.error('SMTP delivery failed', { tag: message.tag, to: maskEmail(message.to), message: (error as Error).message });
     throw new EmailDeliveryError(error);
+  }
+}
+
+/** Address part of "Name <address>" (lower-case), or the value itself. */
+const addressOf = (value: string | undefined) => (/<([^>]+)>/.exec(value ?? '')?.[1] ?? value ?? '').trim().toLowerCase();
+
+/**
+ * Settings that make emails land in Spam or show a broken logo, reported at startup (no secrets
+ * are logged). Spam placement is decided by the recipient's provider; these are the known causes
+ * on our side.
+ */
+function warnAboutDeliverability(): void {
+  const smtp = env.email.smtp!;
+  const from = addressOf(env.email.from);
+  if (/(^|\.)gmail\.com$|googlemail\.com$/i.test(smtp.host) && smtp.user && from && from !== addressOf(smtp.user)) {
+    log.warn('EMAIL_FROM differs from the Gmail SMTP account: Gmail rewrites the sender unless it is a verified "Send mail as" alias, which hurts delivery');
+  }
+  if (/@(gmail|googlemail|outlook|hotmail|yahoo)\./i.test(from)) {
+    log.warn('EMAIL_FROM is a free mailbox address: automatic emails from it are often filtered as spam. Use an address on an authenticated domain (SPF, DKIM, DMARC) through a transactional email provider');
+  }
+  if (!emailAssetUrl(EMAIL_LOGO.file)) {
+    log.warn('API_PUBLIC_URL is not an https origin: emails are sent without the DQA logo (set API_PUBLIC_URL=https://api.dqaaccounting.com)');
   }
 }
 
@@ -112,6 +145,7 @@ export async function reportEmailConfiguration(): Promise<void> {
     log.warn('Development outbox mode: emails are written to a local folder and NOT sent', { dir: resolve(env.email.devOutboxDir!) });
     return;
   }
+  warnAboutDeliverability();
   try {
     await getTransporter().verify();
     log.info('SMTP ready', { host: env.email.smtp!.host, port: env.email.smtp!.port });

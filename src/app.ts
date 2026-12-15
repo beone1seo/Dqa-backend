@@ -10,6 +10,7 @@ import { notFoundMiddleware } from './middlewares/not-found.middleware.js';
 import { getRequestId, requestContext } from './middlewares/request-context.middleware.js';
 import { rejectOperatorInjection } from './middlewares/request-guard.middleware.js';
 import { apiRouter } from './routes/index.js';
+import { EMAIL_ASSETS_DIR, EMAIL_ASSETS_PATH } from './services/email/email-assets.js';
 import { buildSitemap } from './modules/seo/sitemap.js';
 import { ApiError } from './utils/ApiError.js';
 import { asyncHandler } from './utils/asyncHandler.js';
@@ -112,6 +113,25 @@ export function createApp(): Express {
       dotfiles: 'deny',
       fallthrough: true,
       maxAge: '7d',
+      immutable: true,
+      setHeaders: (res) => {
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'");
+      },
+    }),
+  );
+
+  // Images of the emails (the logo), loaded by email clients and their image proxies (Gmail,
+  // Outlook) from an absolute HTTPS address. Public, read-only, no listing, cacheable (file names
+  // are versioned), loadable from any origin.
+  app.use(
+    EMAIL_ASSETS_PATH,
+    express.static(EMAIL_ASSETS_DIR, {
+      index: false,
+      dotfiles: 'deny',
+      fallthrough: true,
+      maxAge: '365d',
       immutable: true,
       setHeaders: (res) => {
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');

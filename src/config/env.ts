@@ -63,6 +63,8 @@ const envSchema = z
     SMTP_PASS: optionalString,
     EMAIL_FROM: optionalString,
     EMAIL_DEV_OUTBOX_DIR: optionalString,
+    /** Monitored mailbox for replies to automatic emails (optional; the sender address otherwise). */
+    EMAIL_REPLY_TO: optionalString,
 
     // Web Push (VAPID). Optional: without them the push endpoints answer 503.
     VAPID_PUBLIC_KEY: optionalString,
@@ -276,6 +278,7 @@ export const env = Object.freeze({
         })
       : undefined,
     from: raw.EMAIL_FROM,
+    replyTo: raw.EMAIL_REPLY_TO,
     /** Development-only local outbox (never enabled in production, see validation above). */
     devOutboxDir: isProduction ? undefined : raw.EMAIL_DEV_OUTBOX_DIR,
   }),
