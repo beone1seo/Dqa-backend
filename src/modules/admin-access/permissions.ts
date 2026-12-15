@@ -43,6 +43,7 @@ export const ADMIN_PAGES = {
   pricing: { label: 'إدارة الأسعار', actions: ['view', 'create', 'edit', 'delete'] },
   calculators: { label: 'إدارة الآلة الحاسبة', actions: ['view', 'edit', 'publish'] },
   contact: { label: 'بيانات التواصل', actions: ['view', 'edit'] },
+  'app-icon': { label: 'أيقونة التطبيق', actions: ['view', 'edit'] },
   seo: { label: 'إدارة SEO', actions: ['view', 'edit'] },
   /** Invite (create), change access / activate (edit), remove access (delete): only within the
    *  delegator's own permissions, never on owners; roles are managed by owners only. */

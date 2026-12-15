@@ -16,6 +16,7 @@ import { myRequestsRouter } from '../modules/requests/my-requests.routes.js';
 import { profileRouter } from '../modules/profile/profile.routes.js';
 import { calculatorsRouter } from '../modules/calculators/calculator.routes.js';
 import { articlesRouter } from '../modules/articles/article.routes.js';
+import { appIconRouter } from '../modules/app-icon/app-icon.routes.js';
 
 /**
  * Central API router, mounted at /api.
@@ -49,6 +50,8 @@ apiRouter.use('/calculators', calculatorsRouter);
 apiRouter.use('/articles', articlesRouter);
 // "تواصل معانا": contact details, contact form and the customer's own conversations.
 apiRouter.use('/contact', contactRouter);
+// "أيقونة التطبيق": which packaged launcher icon the mobile app shows (GET /api/app-icon).
+apiRouter.use('/app-icon', appIconRouter);
 // Admin Dashboard (role admin only).
 apiRouter.use('/admin', adminRouter);
 // An invited account opens and answers its Dashboard invitation (signed in, any role).

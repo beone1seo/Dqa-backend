@@ -134,6 +134,9 @@ export const ADMIN_POLICY: readonly PolicyRule[] = [
   r('PATCH', `/pricing/sections/${ID}/items/${SUB}`, { page: 'pricing', action: 'edit', entity: 'pricing-section' }),
   r('DELETE', `/pricing/sections/${ID}/items/${SUB}`, { page: 'pricing', action: 'delete', entity: 'pricing-section' }),
 
+  // ------------------------------------------------------------- app icon
+  r('GET', '/app-icon', { page: 'app-icon', action: 'view' }),
+  r('PUT', '/app-icon', { page: 'app-icon', action: 'edit' }),
   // ------------------------------------------------------------- calculators
   r('GET', '/calculators', { page: 'calculators', action: 'view' }),
   r('PUT', '/calculators/settings', { page: 'calculators', action: 'edit' }),

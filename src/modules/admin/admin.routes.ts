@@ -5,6 +5,7 @@ import { adminReviewsRouter } from '../reviews/reviews.routes.js';
 import { adminPagesRouter } from '../content/content.routes.js';
 import { adminSlugsRouter } from '../slugs/slugs.routes.js';
 import { syncRedirectsAfterAdminWrites } from '../slugs/redirect-sync.js';
+import { adminAppIconRouter } from '../app-icon/app-icon.routes.js';
 import { adminContactRouter } from '../contact/contact.routes.js';
 import { adminQuestionnairesRouter } from '../questionnaires/questionnaire.routes.js';
 import { adminPricingRouter } from '../pricing/pricing.routes.js';
@@ -464,6 +465,9 @@ adminRouter.use('/calculators', adminCalculatorsRouter);
 
 // "تواصل معانا": contact details, social links and the customers' messages (modules/contact).
 adminRouter.use('/contact', adminContactRouter);
+
+// "أيقونة التطبيق": the mobile app's seasonal launcher icon (public: GET /api/app-icon).
+adminRouter.use('/app-icon', adminAppIconRouter);
 
 // Questions, answers, messages and paths of every service (modules/questionnaires).
 adminRouter.use('/questionnaires', adminQuestionnairesRouter);

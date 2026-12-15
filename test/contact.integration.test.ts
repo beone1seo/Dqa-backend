@@ -235,6 +235,8 @@ describe('contact system', () => {
 
     it("the app Home call-back form is for signed-in customers only; the contact form stays open to guests", async () => {
       const carol = await account('carol-contact@example.com', '01012340019');
+      const before = await NotificationModel.countDocuments({ user: admin.userId, type: 'contact_message_submitted' });
+      const since = new Date();
       const callback = form({ message: 'طلب تواصل — نوع الاستفسار: تأسيس شركة' });
       const guest = await call('/api/contact/callback-requests', { body: callback });
       assert.equal(guest.status, 401);
@@ -259,7 +261,11 @@ describe('contact system', () => {
       const other = await call('/api/contact/messages', { body: form({ message: 'عايز طلب تواصل بخصوص تأسيس شركة' }) });
       assert.equal(other.status, 201);
 
-      // Leave the other tests' counters as they were.
+      // Leave the other tests' counters as they were: the 4 messages saved here (call-back, two
+      // signed-in /messages, one guest) and the admin notifications they create after answering.
+      await notificationOf(admin.userId, 'contact_message_submitted', before + 4);
+      await notificationOf(admin2.userId, 'contact_message_submitted', before + 4);
+      await NotificationModel.deleteMany({ type: 'contact_message_submitted', createdAt: { $gte: since } });
       await ContactMessageModel.deleteMany({ $or: [{ owner: carol.userId }, { number: other.json.data.message.number }] });
     });
 
