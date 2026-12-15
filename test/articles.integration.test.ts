@@ -427,8 +427,8 @@ describe('articles', () => {
       assert.match(page.body, /<h1>كيف تقدم الإقرار الضريبي؟<\/h1>/);
       assert.match(page.body, /<h2>المستندات المطلوبة<\/h2>/);
       assert.match(page.body, /<strong>الفواتير<\/strong>/);
-      assert.match(page.body, /<a href="\/services">خدماتنا<\/a>/);
-      assert.match(page.body, /<a href="https:\/\/eta\.gov\.eg" target="_blank" rel="noopener noreferrer"><strong>مصلحة الضرائب<\/strong><\/a>/);
+      assert.match(page.body, /<a href="\/services" title="الانتقال إلى: خدماتنا">خدماتنا<\/a>/);
+      assert.match(page.body, /<a href="https:\/\/eta\.gov\.eg" title="مصلحة الضرائب \(موقع خارجي، يفتح في نافذة جديدة\)" target="_blank" rel="noopener noreferrer"><strong>مصلحة الضرائب<\/strong><\/a>/);
       assert.match(page.body, /<img src="https:\/\/api\.dqaaccounting\.com\/uploads\/articles\/[a-f0-9]{32}\.webp" alt="نموذج" width="400" height="300" loading="lazy"/);
       assert.match(files[0]!.body, /&lt;script&gt;alert\(1\)&lt;\/script&gt; \$&amp; خطوة/);
       assert.equal(files.some((file) => file.body.includes('<script>alert')), false);
@@ -457,6 +457,107 @@ describe('articles', () => {
 
       const republish = await call(`/api/admin/articles/${articleId}/publish`, { as: admin, method: 'POST' });
       assert.equal(republish.json!.data.article.publishedAt, unpublish.json!.data.article.publishedAt, 'first publication date kept');
+    });
+  });
+
+  describe('custom Meta Title and Meta Description', () => {
+    const SITE = 'دقة للحلول المالية والمراجعة';
+    const ids: string[] = [];
+    const base = (slug: string, title: string, excerpt: string, seo: Record<string, unknown> = {}) => ({
+      title,
+      slug,
+      excerpt,
+      cover: { key: coverKey, alt: 'غلاف' },
+      content: [{ type: 'heading', text: 'مقدمة' }],
+      seo: { metaTitle: '', metaDescription: '', keywords: '', canonicalUrl: '', ogTitle: '', ogDescription: '', ogImage: null, index: true, ...seo },
+    });
+    /** The <head> tags of the page as written into the website folder (what crawlers receive). */
+    const servedHead = async (slug: string) => {
+      await runArticlePrerender();
+      assert.equal(getPrerenderState().status, 'synced', JSON.stringify(getPrerenderState()));
+      const html = await readFile(join(websiteDir, 'prerender', 'articles', `${slug}.html`), 'utf8');
+      const head = html.slice(0, html.indexOf('</head>'));
+      const tag = (re: RegExp) => [...head.matchAll(re)].map((m) => m[1]);
+      return {
+        head,
+        titles: tag(/<title>([^<]*)<\/title>/g),
+        description: tag(/<meta name="description" content="([^"]*)"/g),
+        ogTitle: tag(/<meta property="og:title" content="([^"]*)"/g),
+        ogDescription: tag(/<meta property="og:description" content="([^"]*)"/g),
+        twitterTitle: tag(/<meta name="twitter:title" content="([^"]*)"/g),
+        twitterDescription: tag(/<meta name="twitter:description" content="([^"]*)"/g),
+        ld: JSON.parse(/<script type="application\/ld\+json"[^>]*>([^<]*)<\/script>/.exec(head)![1]!),
+      };
+    };
+    const assertOnly = (served: Awaited<ReturnType<typeof servedHead>>, title: string, description: string, generated: string[]) => {
+      assert.deepEqual(served.titles, [title], 'exactly one <title>, the custom one as written');
+      assert.deepEqual(served.description, [description]);
+      assert.deepEqual(served.ogTitle, [title]);
+      assert.deepEqual(served.ogDescription, [description]);
+      assert.deepEqual(served.twitterTitle, [title]);
+      assert.deepEqual(served.twitterDescription, [description]);
+      assert.equal(served.ld.description, description);
+      for (const value of generated) assert.equal(served.head.includes(value), false, `no generated value "${value}" in the head`);
+    };
+
+    it('a new article: the values entered replace the generated ones, from saving to publishing', async () => {
+      const created = await call('/api/admin/articles', {
+        as: admin,
+        body: base('custom-seo-new', 'عنوان المقال الداخلي', 'وصف مختصر مولد', { metaTitle: 'عنوان بحث مخصص', metaDescription: 'وصف بحث مخصص كتبه المسؤول' }),
+      });
+      assert.equal(created.status, 201, created.text);
+      ids.push(created.json!.data.article.id);
+      assert.equal(created.json!.data.article.seo.metaTitle, 'عنوان بحث مخصص', 'saved as entered');
+      const published = await call(`/api/admin/articles/${ids[0]}/publish`, { as: admin, method: 'POST' });
+      assert.equal(published.status, 200, published.text);
+      const api = (await call('/api/articles/custom-seo-new')).json!.data.article.seo;
+      assert.equal(api.metaTitle, 'عنوان بحث مخصص');
+      assert.equal(api.metaDescription, 'وصف بحث مخصص كتبه المسؤول');
+      assertOnly(await servedHead('custom-seo-new'), 'عنوان بحث مخصص', 'وصف بحث مخصص كتبه المسؤول', ['عنوان المقال الداخلي', 'وصف مختصر مولد', `| ${SITE}</title>`]);
+    });
+
+    it('an existing published article: adding, editing and clearing the values updates the served HTML', async () => {
+      const created = await call('/api/admin/articles', { as: admin, body: base('custom-seo-existing', 'مقال قديم', 'ملخص قديم') });
+      ids.push(created.json!.data.article.id);
+      const id = ids[1]!;
+      await call(`/api/admin/articles/${id}/publish`, { as: admin, method: 'POST' });
+      const before = await servedHead('custom-seo-existing');
+      assert.deepEqual(before.titles, [`مقال قديم | ${SITE}`], 'without a Meta Title: the generated one');
+      assert.deepEqual(before.description, ['ملخص قديم']);
+
+      const save = (seo: Record<string, unknown>) => call(`/api/admin/articles/${id}`, { as: admin, method: 'PUT', body: base('custom-seo-existing', 'مقال قديم', 'ملخص قديم', seo) });
+      assert.equal((await save({ metaTitle: 'عنوان جديد للبحث', metaDescription: 'وصف جديد للبحث' })).status, 200);
+      assertOnly(await servedHead('custom-seo-existing'), 'عنوان جديد للبحث', 'وصف جديد للبحث', ['مقال قديم', 'ملخص قديم', `| ${SITE}</title>`]);
+
+      assert.equal((await save({ metaTitle: 'عنوان معدل مرة ثانية', metaDescription: 'وصف معدل مرة ثانية' })).status, 200);
+      assertOnly(await servedHead('custom-seo-existing'), 'عنوان معدل مرة ثانية', 'وصف معدل مرة ثانية', ['عنوان جديد للبحث', 'وصف جديد للبحث', 'مقال قديم']);
+
+      // Explicit Open Graph values still win for the share card only.
+      assert.equal((await save({ metaTitle: 'عنوان البحث', metaDescription: 'وصف البحث', ogTitle: 'عنوان المشاركة', ogDescription: 'وصف المشاركة' })).status, 200);
+      const shared = await servedHead('custom-seo-existing');
+      assert.deepEqual(shared.titles, ['عنوان البحث']);
+      assert.deepEqual(shared.description, ['وصف البحث']);
+      assert.deepEqual(shared.ogTitle, ['عنوان المشاركة']);
+      assert.deepEqual(shared.twitterTitle, ['عنوان المشاركة']);
+
+      assert.equal((await save({})).status, 200);
+      const cleared = await servedHead('custom-seo-existing');
+      assert.deepEqual(cleared.titles, [`مقال قديم | ${SITE}`], 'cleared: back to the generated title');
+      assert.deepEqual(cleared.description, ['ملخص قديم']);
+    });
+
+    it('a draft edited before publishing serves only the latest values', async () => {
+      const created = await call('/api/admin/articles', { as: admin, body: base('custom-seo-draft', 'مسودة', 'ملخص المسودة', { metaTitle: 'عنوان أول', metaDescription: 'وصف أول' }) });
+      ids.push(created.json!.data.article.id);
+      const id = ids[2]!;
+      await call(`/api/admin/articles/${id}`, { as: admin, method: 'PUT', body: base('custom-seo-draft', 'مسودة', 'ملخص المسودة', { metaTitle: 'عنوان نهائي', metaDescription: 'وصف نهائي' }) });
+      await call(`/api/admin/articles/${id}/publish`, { as: admin, method: 'POST' });
+      assertOnly(await servedHead('custom-seo-draft'), 'عنوان نهائي', 'وصف نهائي', ['عنوان أول', 'وصف أول', 'ملخص المسودة']);
+    });
+
+    after(async () => {
+      for (const id of ids) await call(`/api/admin/articles/${id}`, { as: admin, method: 'DELETE' });
+      await runArticlePrerender();
     });
   });
 

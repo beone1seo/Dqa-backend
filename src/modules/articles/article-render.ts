@@ -103,7 +103,11 @@ function runsHtml(runs: Extract<PublicArticle['content'][number], { type: 'parag
     .map((run) => {
       let html = esc(run.text).replace(/\n/g, '<br>');
       if (run.bold) html = `<strong>${html}</strong>`;
-      if (run.href) html = `<a href="${esc(run.href)}"${run.external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${html}</a>`;
+      if (run.href) {
+        // Same titles as the website's article view (ArticleContent.jsx).
+        const title = run.external ? `${run.text} (موقع خارجي، يفتح في نافذة جديدة)` : `الانتقال إلى: ${run.text}`;
+        html = `<a href="${esc(run.href)}" title="${esc(title)}"${run.external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${html}</a>`;
+      }
       return html;
     })
     .join('');
@@ -119,7 +123,8 @@ export function renderArticle(article: PublicArticle, origin: string, apiOrigin:
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    headline: clean(article.h1, 110),
+    // A Meta Title entered in the Dashboard replaces the generated one everywhere, structured data included.
+    headline: clean(article.seo.metaTitle || article.h1, 110),
     description: meta.description,
     ...(meta.image && { image: [meta.image] }),
     datePublished: article.publishedAt,
@@ -140,7 +145,7 @@ export function renderArticle(article: PublicArticle, origin: string, apiOrigin:
 
   const body = [
     '<main class="article-prerender">',
-    `<nav aria-label="مسار التنقل"><a href="/">الرئيسية</a> / <a href="${ARTICLES_BASE_PATH}">المقالات</a></nav>`,
+    `<nav aria-label="مسار التنقل"><a href="/" title="الصفحة الرئيسية لموقع دقة">الرئيسية</a> / <a href="${ARTICLES_BASE_PATH}" title="كل مقالات دقة">المقالات</a></nav>`,
     '<article>',
     `<h1>${esc(article.h1)}</h1>`,
     `<p><time datetime="${esc(article.publishedAt)}">${esc(formatArticleDate(article.publishedAt))}</time></p>`,
@@ -186,7 +191,7 @@ export function renderArticleList(cards: readonly PublicArticleCard[], seo: List
   const items = cards
     .map(
       (card) =>
-        `<li><article><h2><a href="${esc(card.path)}">${esc(card.title)}</a></h2>${card.excerpt ? `<p>${esc(card.excerpt)}</p>` : ''}<p><time datetime="${esc(card.publishedAt)}">${esc(formatArticleDate(card.publishedAt))}</time></p></article></li>`,
+        `<li><article><h2><a href="${esc(card.path)}" title="${esc(`قراءة مقال «${card.title}»`)}">${esc(card.title)}</a></h2>${card.excerpt ? `<p>${esc(card.excerpt)}</p>` : ''}<p><time datetime="${esc(card.publishedAt)}">${esc(formatArticleDate(card.publishedAt))}</time></p></article></li>`,
     )
     .join('\n');
   return {
