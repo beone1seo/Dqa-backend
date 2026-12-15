@@ -29,12 +29,6 @@ export async function connectDatabase(): Promise<void> {
   });
 }
 
-/**
- * Creates any index declared in the schemas that does not exist yet (unique email / phone, TTL
- * clean-up of expired OTPs and sessions, ...). Never drops or modifies existing indexes and never
- * touches documents, so it is safe on a database that already holds data. A failure (for example
- * existing duplicates blocking a unique index) is logged and does not stop the server.
- */
 export async function ensureIndexes(): Promise<void> {
   for (const name of mongoose.modelNames()) {
     try {

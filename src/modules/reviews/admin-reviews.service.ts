@@ -28,12 +28,6 @@ import { oid, openStoredFile, recordEvent, requestNotFound } from './reviews.ser
 import type { AdminFileFields, AdminFileUpdate, AdminListQuery, AdminMessageInput, AdminOfferInput, AdminStatusInput } from './reviews.validation.js';
 import { answersView, attachedDocumentView, fileView, messageExtrasView, offerView, profileView, requestSummaryView } from './reviews.views.js';
 
-/**
- * Admin side of review requests. Reached only through /api/admin (requireAuth + requireAdmin, role
- * read from the database on every request). Admins may move a request only along
- * ADMIN_STATUS_TRANSITIONS, send quotations, files and messages; they can never accept or reject a
- * quotation for the customer or change a request's owner, documents or submitted data.
- */
 
 const log = createLogger('reviews');
 
@@ -266,10 +260,6 @@ const STATUS_NOTIFICATIONS: Partial<Record<ReviewStatus, ReviewNotificationType>
   completed: 'review_request_completed',
 };
 
-/**
- * Checks and stores what a message carries besides its text. While the request accepts documents
- * an "upload documents" destination opens the request itself, so the files are attached to it.
- */
 async function messageExtras(request: { _id: Types.ObjectId; owner: Types.ObjectId }, status: ReviewStatus, input: { destination: ReplyDestinationInput | null; appointment: Appointment | null }) {
   const destination = input.destination
     ? await resolveDestination(request.owner, input.destination, CUSTOMER_DOCUMENTS_ALLOWED.includes(status) ? request._id : undefined)
@@ -368,10 +358,6 @@ function notifyFileVisible(request: { _id: Types.ObjectId; number: string; owner
   notifyCustomer(request, 'review_request_deliverable_added', `review-file:${file._id.toString()}`, { fileKind: file.kind });
 }
 
-/**
- * Stores a DQA file for the request (same private storage as customer documents, under the
- * customer's folder with a random name). Hidden from the customer unless `customerVisible`.
- */
 export async function uploadFile(adminId: string, id: string, fields: AdminFileFields, upload: UploadedFile | undefined) {
   assertStorageReady();
   const { extension, originalName, buffer } = inspectUploadedFile(upload);
@@ -454,11 +440,6 @@ export async function openAdminFile(id: string, fileId: string) {
 
 // ---------------------------------------------------------------- quotations
 
-/**
- * Sends a new quotation version. Previous versions stay as they are (an open one becomes
- * "superseded"; accepted / rejected ones keep their decision). The request moves to offer_sent and
- * the customer must decide on the new version.
- */
 export async function sendOffer(adminId: string, id: string, input: AdminOfferInput) {
   const request = await findRequest(id);
   const from = request.status as ReviewStatus;

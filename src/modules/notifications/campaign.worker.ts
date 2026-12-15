@@ -11,19 +11,6 @@ import { PushSubscriptionModel, type PushChannel } from './push-subscription.mod
 
 const log = createLogger('campaigns');
 
-/**
- * Background sender of admin notification campaigns.
- *
- *  - Runs in this process, one campaign at a time, never inside the admin's HTTP request.
- *  - Recipients are processed in batches of BATCH_SIZE users ordered by id; after each batch the
- *    campaign stores its cursor and statistics, so a restart (or a failure followed by "send
- *    again") resumes where it stopped. A lease keeps two API instances off the same campaign.
- *  - Every recipient gets an inbox entry (type "campaign", eventKey "campaign:<id>"): the unique
- *    (user, eventKey) index makes a re-processed user a no-op (no second entry, no second push).
- *  - Push goes only to users who kept push enabled, and only to their registered destinations of
- *    the selected platform(s) (browser subscriptions for the website, Expo tokens for the app).
- *    Device permissions are never bypassed: without push the inbox entry is all they get.
- */
 const BATCH_SIZE = 200;
 const LEASE_MS = 3 * 60_000;
 const CREATE_CONCURRENCY = 50;

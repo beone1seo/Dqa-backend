@@ -5,13 +5,6 @@ import { NotificationModel, toPublicNotification, visibleOn, type InboxPlatform,
 import { unreadCount, unreadCounts } from './notification.publisher.js';
 import { publish } from './notification.realtime.js';
 
-/**
- * The signed-in user's notification inbox on one platform (website or app). Every query is
- * scoped by the authenticated user id, so a user can never read, mark or delete another user's
- * notifications (an id that belongs to someone else behaves exactly like an id that does not
- * exist: 404). A notification meant for the other platform only (admin campaigns) is invisible
- * here in the same way. Inbox operations never touch push subscriptions.
- */
 export const INBOX_PAGE_SIZE = 20;
 export const INBOX_MAX_PAGE_SIZE = 50;
 
@@ -93,9 +86,6 @@ export async function deleteAllNotifications(userId: string, platform: InboxPlat
   return { deleted: result.deletedCount, unreadCount: counts[platform] };
 }
 
-// ---------------------------------------------------------------------------
-// Preference (account-wide; synchronized between the website and the app)
-// ---------------------------------------------------------------------------
 export interface NotificationPreferences {
   pushEnabled: boolean;
   updatedAt: string | null;

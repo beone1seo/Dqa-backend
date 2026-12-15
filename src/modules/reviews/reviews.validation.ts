@@ -20,11 +20,6 @@ import {
   TRANSACTION_VOLUMES,
 } from './review.constants.js';
 
-/**
- * Request schemas of the review request endpoints. All strict (allow-listed fields): no owner,
- * user id, status or price field exists in any customer schema; ownership always comes from the
- * verified session and statuses only change through the dedicated actions.
- */
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/;
 const SINGLE_LINE_CONTROL = /[\u0000-\u001f\u007f‪-‮⁦-⁩]/;
@@ -110,10 +105,6 @@ export const createReviewRequestSchema = z.strictObject({
   documents: attachments(1),
 });
 
-/**
- * POST /api/review-requests/questionnaire: the answers of a service's questions and the final
- * popup. Only ids are sent; texts, paths and the service come from the database.
- */
 export const createQuestionnaireRequestSchema = z.strictObject({
   clientKey: z.string({ error: 'معرّف الطلب مطلوب' }).regex(/^[A-Za-z0-9_-]{8,64}$/, 'معرّف الطلب غير صالح'),
   serviceId: objectId('الخدمة غير صالحة'),
@@ -175,10 +166,6 @@ export const adminListQuerySchema = z.strictObject({
 /** Every status that appears in ADMIN_STATUS_TRANSITIONS (the service checks the current status). */
 const ADMIN_TARGETS = ['under_review', 'info_required', 'reviewed', 'completed'] as const satisfies readonly (typeof ADMIN_STATUS_TRANSITIONS)[keyof typeof ADMIN_STATUS_TRANSITIONS][number][];
 
-/**
- * POST /api/admin/review-requests/:id/status. `message` (customer-visible) is required for
- * info_required (what is missing) and optional otherwise (e.g. the review summary).
- */
 export const adminStatusSchema = z
   .strictObject({
     status: z.enum(ADMIN_TARGETS, { error: 'حالة غير صالحة' }),

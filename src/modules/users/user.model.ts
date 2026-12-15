@@ -6,12 +6,6 @@ import { ACCOUNT_TYPES, COMMERCIAL_REGISTER_PATTERN, PROFILE_LIMITS, TAX_REGISTR
 export const USER_ROLES = ['user', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
-/**
- * DQA user account. Shared by the mobile app and the website (one account, one collection).
- *
- * Sensitive fields (passwordHash, verificationTokenHash) are `select: false`: they are never
- * loaded unless a query asks for them explicitly, and never serialized (see toPublicUser).
- */
 const userSchema = new Schema(
   {
     firstName: { type: String, required: true, trim: true, maxlength: 30 },
@@ -26,11 +20,6 @@ const userSchema = new Schema(
     /** Optional financial classification chosen at registration. */
     annualTransactionVolume: { type: String, enum: ANNUAL_TRANSACTION_VOLUMES, default: undefined },
 
-    /**
-     * Acceptance of the legal documents at registration: the versions accepted (validated against
-     * the versions in force, modules/legal) and the server time of acceptance. Absent on accounts
-     * created before consent was recorded.
-     */
     legalConsent: {
       type: new Schema(
         {
@@ -43,12 +32,6 @@ const userSchema = new Schema(
       default: undefined,
     },
 
-    /**
-     * Customer and establishment details ("استكمال البيانات", requirements PDF p.24 "من أنتم").
-     * Filled in by the customer after registration (PATCH /api/profile), every field optional at
-     * database level; modules/profile computes which required ones are still missing. Absent on
-     * accounts that never completed their data.
-     */
     profile: {
       type: new Schema(
         {
@@ -80,13 +63,6 @@ const userSchema = new Schema(
     /** Unverified accounts are deleted automatically after this date (TTL index below). Unset once verified. */
     verificationExpiresAt: { type: Date },
 
-    /**
-     * Notification preference, shared by every device of the account (website and app).
-     * `pushEnabled: false` stops external push (browser / phone) to all the user's devices; the
-     * in-app inbox keeps receiving notifications regardless. A device additionally needs its own
-     * OS / browser permission and a registered subscription: this flag alone never means a device
-     * can show notifications. Absent on older accounts, which behave as enabled.
-     */
     notificationSettings: {
       type: new Schema(
         {
@@ -104,11 +80,6 @@ const userSchema = new Schema(
     lockedUntil: { type: Date },
     lastLoginAt: { type: Date },
 
-    /**
-     * Authorization role. Every account is a normal `user`; `admin` is only granted by the
-     * server-side setup script (npm run admin:create), never through the public API (the register
-     * schema is strict and has no role field). Absent on older accounts, which are normal users.
-     */
     role: { type: String, enum: USER_ROLES, required: true, default: 'user' },
   },
   { timestamps: true, strict: 'throw', versionKey: false },

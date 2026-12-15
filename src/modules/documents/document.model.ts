@@ -10,10 +10,6 @@ export const DOCUMENT_CATEGORY_LABELS: Record<DocumentCategory, string> = {
   identity: 'هوية وتأسيس',
 };
 
-/**
- * Optional document type: the documents the requirements PDF (p.24) asks customers to attach for
- * the free review, plus notices and a generic value. Optional, so existing records stay valid.
- */
 export const DOCUMENT_TYPES = ['commercial_register', 'tax_card', 'form_19', 'financial_statements', 'notice', 'other'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
@@ -38,15 +34,6 @@ export const DOCUMENT_EXTENSIONS = Object.keys(DOCUMENT_FILE_TYPES) as DocumentE
 export const DOCUMENT_NAME_MAX = 80;
 export const DOCUMENT_NOTES_MAX = 500;
 
-/**
- * A customer document: metadata only. The file itself lives in private storage (see
- * document-storage.ts) under `storageKey`; file contents are never stored in MongoDB.
- *
- * Ownership is fixed at upload: `owner` is the authenticated user's id taken from the verified
- * session (never from the request), and it is immutable, so no update can move a document to
- * another account. `storageKey` and `sha256` are internal (`select: false`) and never sent to any
- * client.
- */
 const customerDocumentSchema = new Schema(
   {
     owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },

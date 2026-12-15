@@ -3,19 +3,6 @@ import { ipKeyGenerator, rateLimit, type Options } from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 
-/**
- * Rate limiting for authentication endpoints.
- *
- * Two layers per sensitive operation:
- *  - IP limiter:      caps how much one client address can hammer an endpoint.
- *  - Account limiter: caps attempts against one account (email / phone), whatever the IP,
- *                     which stops distributed brute force on a single target.
- * In addition, the services enforce per-account state in MongoDB (OTP attempt counters, resend
- * cooldowns, login lockout), which survives restarts and works across instances.
- *
- * Note: the counters below use the in-memory store. When running more than one API instance,
- * plug a shared store (e.g. rate-limit-redis) into `store`.
- */
 const MINUTE = 60_000;
 
 function limiter(name: string, windowMs: number, limit: number, keyGenerator?: Options['keyGenerator']): RequestHandler {

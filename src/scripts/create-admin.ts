@@ -1,20 +1,3 @@
-/**
- * Creates the initial Admin account, or promotes / demotes an existing account.
- * No credentials live in the source code: they come from environment variables or are typed in
- * when the script asks for them (the password is never echoed, logged or stored in plain text).
- *
- *   Create (interactive):   npm run admin:create
- *   Create (non-interactive, e.g. on the server):
- *       ADMIN_EMAIL=... ADMIN_PHONE=01XXXXXXXXX ADMIN_FIRST_NAME=... ADMIN_SECOND_NAME=... \
- *       ADMIN_THIRD_NAME=... ADMIN_PASSWORD=... npm run admin:create
- *   Promote an existing, verified account:   npm run admin:create -- --promote someone@example.com
- *   Remove the admin role from an account:   npm run admin:create -- --demote someone@example.com
- *
- * Production (compiled):  node dist/scripts/create-admin.js [--promote|--demote email]
- *
- * Uses the same MONGO_URI and rules (name, email, Egyptian phone, password strength) as the API.
- * After use, remove ADMIN_PASSWORD from the environment / shell history.
- */
 import bcrypt from 'bcryptjs';
 import { createInterface } from 'node:readline';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';

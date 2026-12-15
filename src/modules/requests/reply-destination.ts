@@ -8,10 +8,6 @@ import { serviceLinkParams } from '../notifications/destination-links.js';
 import type { StoredDestination } from '../notifications/notification.templates.js';
 import { ReviewRequestModel } from '../reviews/review-request.model.js';
 
-/**
- * The page an admin reply sends the customer to. Shared by contact conversations and service
- * requests: the button of the message and the notification both open it.
- */
 
 /** Stored with a message: `label` is the text of the button. */
 export const destinationFields = new Schema(
@@ -43,11 +39,6 @@ export interface ResolvedDestination {
   label: string;
 }
 
-/**
- * Checks the chosen destination and turns it into stored, id-based link parameters.
- * `uploadsTo`: the request the reply belongs to, while it accepts documents: an upload destination
- * then opens that request, so the uploaded documents are attached to it.
- */
 export async function resolveDestination(owner: Types.ObjectId | null | undefined, input: ReplyDestinationInput, uploadsTo?: Types.ObjectId): Promise<ResolvedDestination> {
   if (!owner) throw ApiError.validation({ destination: 'إضافة وجهة متاحة للعملاء المسجلين فقط' });
   const label = REPLY_DESTINATION_LABELS[input.screen];

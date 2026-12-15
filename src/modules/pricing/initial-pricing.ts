@@ -1,11 +1,5 @@
 import type { PricingLayout, PricingTone } from './pricing.model.js';
 
-/**
- * The original price list (design references dqa_web_pricing_desktop_responsive.html and
- * dqa_pricing.html). Inserted into the database once, on the first start of a database without a
- * price list (pricing-seed.ts); from then on it is managed only in the Dashboard ("إدارة الأسعار").
- * The clients never read this file.
- */
 
 type SeedItem = { title: string; amount: number; period?: string; badge?: string };
 type SeedSection = {

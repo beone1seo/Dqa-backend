@@ -4,11 +4,6 @@ import { nameField, phoneField } from '../auth/auth.validation.js';
 import { ACCOUNTING_STATUSES, COMPANY_ROLES, LEGAL_ENTITIES } from '../reviews/review.constants.js';
 import { ACCOUNT_TYPES, COMMERCIAL_REGISTER_MAX_DIGITS, COMMERCIAL_REGISTER_PATTERN, PROFILE_LIMITS, TAX_REGISTRATION_PATTERN } from './profile.constants.js';
 
-/**
- * PATCH /api/profile. Strict (allow-listed) and partial: a field that is not sent is not changed.
- * No user id, role or email exists here: the account always comes from the verified session.
- * Optional details accept null or '' to clear them.
- */
 const CONTROL_CHARS = /[\u0000-\u001f\u007f‪-‮⁦-⁩]/;
 const MIN_TEXT = 2;
 

@@ -2,18 +2,6 @@ import { model, Schema, type Types } from 'mongoose';
 import { CONTACT_PREFERENCES, type ContactPreference } from '../reviews/review.constants.js';
 import { BLOCK_TONES, DEFAULT_OPTION_ICON, FLOW_ACTIONS, FLOW_ICONS, FLOW_LIMITS, PRICING_RESULT_TYPES, type BlockTone, type FlowActionType, type PricingResultType } from './questionnaire.constants.js';
 
-/**
- * Questionnaires of the services ("أسئلة الخدمات"), managed in the Admin Dashboard.
- *
- *  service_flows:     at most one per service or sub-service (unique `service`): the boxes shown
- *                     above the questions, the first question, the result page, the final button
- *                     and the booking popup.
- *  service_questions: the questions of a service with their answers embedded. Each answer carries
- *                     its instant message (`blocks`) and where it leads (`action`).
- *
- * Nothing of it is bundled in the clients: the website and the app render GET
- * /api/services/:id/questionnaire.
- */
 
 const blockSchema = new Schema(
   {
@@ -34,11 +22,6 @@ const optionSchema = new Schema(
     isActive: { type: Boolean, required: true, default: true },
     /** Instant message shown as soon as the customer picks this answer (empty = none). */
     blocks: { type: [blockSchema], default: [] },
-    /**
-     * Optional price of this answer: a reference to an "أسعارنا" item (its id only). The amount,
-     * currency, period and label are always read from the price list when the questionnaire is
-     * served, so the customer never sees a stale, hidden or deleted price. null = no price.
-     */
     priceItem: { type: Schema.Types.ObjectId, default: null },
     action: {
       type: new Schema(
@@ -72,10 +55,6 @@ const questionSchema = new Schema(
 questionSchema.index({ service: 1, order: 1 }, { name: 'by_service_order' });
 questionSchema.index({ 'options.action.service': 1 }, { name: 'by_option_service', sparse: true });
 
-/**
- * What a pricing rule (or the fallback) leads to: a price list item ("أسعارنا", by id only: the
- * amount, currency and description stay there) or, explicitly, no price.
- */
 const pricingResultSchema = new Schema(
   {
     type: { type: String, enum: PRICING_RESULT_TYPES, required: true },
@@ -128,10 +107,6 @@ const flowSchema = new Schema(
     popupTitle: { type: String, trim: true, maxlength: 200, default: '' },
     /** Contact methods offered in the booking popup (in this order). */
     contactMethods: { type: [{ type: String, enum: CONTACT_PREFERENCES }], default: () => ['call', 'whatsapp', 'office'] },
-    /**
-     * Optional "السعر الاسترشادي" of the final step, chosen from the customer's answers
-     * (questionnaire-pricing.ts). Absent on older flows = no price.
-     */
     pricing: { type: pricingSchema, default: undefined },
   },
   { timestamps: true, strict: 'throw', versionKey: false, collection: 'service_flows' },
@@ -201,10 +176,6 @@ export interface ServiceFlowLean {
   updatedAt: Date;
 }
 
-/**
- * Services whose page offers a questionnaire: an active flow with at least one usable question, or
- * information boxes to show before booking.
- */
 export async function servicesWithQuestionnaire(): Promise<Set<string>> {
   const [flows, questions] = await Promise.all([
     ServiceFlowModel.find({ isActive: true }, { service: 1, 'intro.tone': 1 }).lean() as unknown as Promise<Pick<ServiceFlowLean, 'service' | 'intro'>[]>,

@@ -1,11 +1,6 @@
 import { model, Schema, Types } from 'mongoose';
 import { APP_ICONS } from './app-icon.constants.js';
 
-/**
- * The app icon selection: one document (key "app-icon"). `selected` is the icon chosen in the
- * Dashboard and `active` switches it on or off; the app shows `selected` only while `active`,
- * otherwise the default icon.
- */
 const appIconSettingsSchema = new Schema(
   {
     key: { type: String, required: true },

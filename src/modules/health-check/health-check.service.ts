@@ -14,9 +14,6 @@ import {
 } from './health-check.model.js';
 import type { CreateQuestionInput, OptionInput, ReorderQuestionsInput, UpdateQuestionInput, UpdateSettingsInput } from './health-check.validation.js';
 
-// ---------------------------------------------------------------------------
-// Public flow (website + mobile app)
-// ---------------------------------------------------------------------------
 
 export type PublicOptionAction =
   | { type: 'service'; path: string[] }
@@ -59,11 +56,6 @@ export interface PublicHealthCheck {
 const sortQuestions = (questions: QuestionLean[]) => questions.sort((a, b) => a.order - b.order || a.createdAt.getTime() - b.createdAt.getTime());
 const sortOptions = (options: OptionLean[]) => [...options].sort((a, b) => a.order - b.order);
 
-/**
- * The flow as the apps run it. Every destination is resolved server-side: services become the
- * slug path the app routes use, and anything that cannot be opened (inactive or deleted service,
- * inactive question, unconfigured option) is left out, so the apps never show a dead answer.
- */
 export async function getPublicHealthCheck(): Promise<PublicHealthCheck> {
   const [settingsDoc, questions, slugPaths] = await Promise.all([
     getSettingsDoc(),
@@ -146,9 +138,6 @@ export async function getPublicHealthCheck(): Promise<PublicHealthCheck> {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Admin
-// ---------------------------------------------------------------------------
 
 export interface AdminOption {
   id: string;
@@ -427,11 +416,6 @@ export async function getQuestionDeletionImpact(id: string): Promise<QuestionDel
   return { references, isStartQuestion: settings?.startQuestion?.toString() === id };
 }
 
-/**
- * Deletes a question. Without `force`, a question other answers lead to (or the start question)
- * is refused with 409 QUESTION_IN_USE and the impact. With `force`, those answers are reset to
- * "not configured" and the start question falls back to the first active question.
- */
 export async function deleteQuestion(id: string, force: boolean): Promise<{ detachedOptions: number }> {
   const impact = await getQuestionDeletionImpact(id);
   if (!force && (impact.references.length > 0 || impact.isStartQuestion)) {

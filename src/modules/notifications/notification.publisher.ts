@@ -20,10 +20,6 @@ const log = createLogger('notifications');
 export interface NotificationEvent {
   userId: Types.ObjectId | string;
   type: AccountNotificationType;
-  /**
-   * Identifies the event, unique per user (e.g. "login:<sessionId>"). Processing the same event
-   * twice (retry, replay) never creates a second notification or a second push.
-   */
   eventKey: string;
   platform?: 'web' | 'mobile';
   at?: Date;
@@ -58,14 +54,6 @@ async function pushAllowed(userId: Types.ObjectId): Promise<boolean> {
   return user?.notificationSettings?.pushEnabled !== false;
 }
 
-/**
- * Stores the notification in the user's inbox (always, whatever the push permission or
- * preference), announces it to the user's open website / app sessions, then pushes it to the
- * user's registered browsers and phones when push is enabled.
- *
- * Order matters: the inbox entry is committed first, so a push failure can never lose it, and the
- * idempotency key is checked by the database (unique index) before anything is sent.
- */
 export async function createAndDeliver(event: NotificationEvent): Promise<PublishResult> {
   const user = new Types.ObjectId(event.userId.toString());
   // A deleted account (e.g. an update on a request kept after its customer left) gets no inbox entry.
@@ -143,11 +131,6 @@ export async function createAndDeliver(event: NotificationEvent): Promise<Publis
   }
 }
 
-/**
- * Fire-and-forget entry point used by the auth flows: runs after the response path, never throws,
- * and never delays or fails the operation that produced the event (registration, login, password
- * reset / change are already committed when it is called).
- */
 export function dispatchNotification(event: NotificationEvent): void {
   setImmediate(() => {
     createAndDeliver(event).catch((error: unknown) => {
@@ -164,11 +147,6 @@ function adminPageOf(type: AccountNotificationType): AdminPage | null {
   return null;
 }
 
-/**
- * The same event for every administrator who can open the Dashboard (verified account, active
- * membership: the rule of requireAdmin) and may view the page the notification opens (owners: all).
- * Fire-and-forget like dispatchNotification. `skip`: admins not to notify.
- */
 export function dispatchToAdmins(event: Omit<NotificationEvent, 'userId'>, skip?: (adminId: Types.ObjectId) => Promise<boolean>): void {
   setImmediate(() => {
     (async () => {

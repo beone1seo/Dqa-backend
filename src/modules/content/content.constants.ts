@@ -1,18 +1,4 @@
-/**
- * Managed content pages ("إدارة الصفحات" in the Dashboard): من نحن, سياسة الخصوصية, الشروط والأحكام.
- *
- * Their text lives only here (database), never in the website or the mobile app: both clients
- * render the published version through GET /api/pages/:key with their own design components.
- * The design is protected by construction: a page is a list of typed sections (each type maps to
- * one component of the approved design), a section holds typed blocks, every text is plain text
- * (no HTML) with hard length limits, icons come from a fixed list and images from the Dashboard
- * upload or an https URL.
- */
 
-/**
- * System pages: created at start-up, never deletable (their slug and content stay editable).
- * Admins add any number of custom pages next to them (key "page-<random>").
- */
 export const CONTENT_PAGE_KEYS = ['about', 'privacy', 'terms'] as const;
 export type SystemPageKey = (typeof CONTENT_PAGE_KEYS)[number];
 /** Any page key: a system key or a custom page key. */
@@ -27,11 +13,6 @@ export const LEGAL_PAGE_KEYS = ['terms', 'privacy'] as const satisfies readonly 
 export type LegalPageKey = (typeof LEGAL_PAGE_KEYS)[number];
 export const isLegalPage = (key: string): key is LegalPageKey => (LEGAL_PAGE_KEYS as readonly string[]).includes(key);
 
-/**
- * Page layouts (one design each, shared by the website and the app):
- *  - sections: the "من نحن" design (hero, content cards, features grid, spotlight band),
- *  - legal:    the legal document design (numbered sections, table of contents, update date).
- */
 export const PAGE_LAYOUTS = ['sections', 'legal'] as const;
 export type PageLayout = (typeof PAGE_LAYOUTS)[number];
 
@@ -48,14 +29,6 @@ export const CONTENT_PAGE_LABELS: Record<SystemPageKey, string> = { about: 'من
 /** Most custom pages an organisation can create (keeps the menus and the sitemap sane). */
 export const MAX_CUSTOM_PAGES = 50;
 
-/**
- * Section types (one design component each):
- *  - hero:      navy band: badge, title, subtitle and an optional image (من نحن),
- *  - content:   white card: icon + title, then blocks (paragraphs, lists, images...). On the legal
- *               pages it is one numbered legal section (`highlight` = orange-bordered card),
- *  - features:  title + cards grid (icon, title, text), numbered automatically (لماذا يثق بنا),
- *  - spotlight: navy band: eyebrow, name + description with an icon, closing line, call to action.
- */
 export const CONTENT_SECTION_TYPES = ['hero', 'content', 'features', 'spotlight'] as const;
 export type ContentSectionType = (typeof CONTENT_SECTION_TYPES)[number];
 
@@ -75,10 +48,6 @@ export const CONTENT_TONES = ['orange', 'navy'] as const;
 export const CTA_TARGETS = ['contact', 'services', 'health-check', 'register'] as const;
 export type CtaTarget = (typeof CTA_TARGETS)[number];
 
-/**
- * Icons an admin may pick (Material Symbols Outlined names). Every one exists on the website
- * (font ligatures) and in the mobile app's glyph map (src/design-system/icons.ts).
- */
 export const CONTENT_ICONS = [
   'verified',
   'verified_user',

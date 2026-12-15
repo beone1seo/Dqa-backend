@@ -7,11 +7,6 @@ import { ServiceModel } from './service.model.js';
 
 const log = createLogger('catalog-seed');
 
-/**
- * Records that the initial catalogue was handled, so it happens exactly once per database:
- * after that, an admin who deletes every service (or question) does not get the originals back
- * on the next restart.
- */
 const catalogMetaSchema = new Schema(
   {
     key: { type: String, required: true },
@@ -89,16 +84,6 @@ async function insertHealthCheck(): Promise<void> {
 
 export type SeedOutcome = { services: 'imported' | 'kept' | 'done-before'; healthCheck: 'imported' | 'kept' | 'done-before'; servicesCreated: number };
 
-/**
- * Makes sure a fresh database starts with the original catalogue (6 services and all their
- * sub-services) and quick health check, so the website and app show content on first use.
- *
- * Idempotent and non-destructive:
- *  - runs its import at most once per database (marker in `catalog_meta`);
- *  - imports services only when the services collection is completely EMPTY, and the health check
- *    only when there are no questions; anything an admin already created is kept untouched;
- *  - slugs are unique (index), so even a concurrent second run cannot create duplicates.
- */
 export async function ensureInitialCatalog(): Promise<SeedOutcome> {
   await CatalogMetaModel.updateOne({ key: META_KEY }, { $setOnInsert: { key: META_KEY } }, { upsert: true });
   const meta = await CatalogMetaModel.findOne({ key: META_KEY }).lean();

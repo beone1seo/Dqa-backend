@@ -1,15 +1,6 @@
 import type { SystemPageKey } from './content.constants.js';
 import type { PageContentInput } from './content.validation.js';
 
-/**
- * Initial content of the managed pages, written to the database once (content-seed.ts) and
- * published as is. From then on the pages are edited only from the Dashboard; this file is never
- * read again for a page that exists.
- *
- *  - الشروط والأحكام / سياسة الخصوصية: the text in force before the pages were managed here
- *    (version 1.0, the one existing accounts accepted), moved from the website and mobile app.
- *  - من نحن: the approved design references (dqa_web_about_us_desktop_responsive / dqa_about_us).
- */
 export const INITIAL_CONTENT: Record<SystemPageKey, PageContentInput> = {
   "about": {
     "title": "من نحن",

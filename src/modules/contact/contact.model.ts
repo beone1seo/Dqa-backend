@@ -4,14 +4,6 @@ import { appointmentFields } from '../requests/appointment.js';
 import { destinationFields } from '../requests/reply-destination.js';
 import { CONTACT_STATUSES, CONTACT_TOPICS, SOCIAL_ICONS } from './contact.constants.js';
 
-/**
- * "تواصل معانا":
- *  - contact_settings: the office contact details and social links (one document, key "contact"),
- *    managed in the Dashboard. Nothing of it is bundled in the clients and nothing is invented:
- *    a channel exists only after an admin adds it.
- *  - contact_messages: one document per contact form submission, with its conversation embedded
- *    (always read as a whole). `owner` is the signed-in account; null = sent by a guest.
- */
 
 const channelSchema = new Schema(
   {

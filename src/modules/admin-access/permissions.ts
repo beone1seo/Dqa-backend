@@ -1,18 +1,3 @@
-/**
- * "إدارة المسؤولين والصلاحيات": the permission model of the Admin Dashboard.
- *
- * A permission is a (page, action) pair. Pages are the real Dashboard pages (website ADMIN_NAV);
- * each page lists only the actions that exist on it. Effective permissions are always explicit:
- * a role name alone grants nothing, only the (page, action) pairs it holds.
- *
- *  - Owners (main administrators) hold every permission and alone manage administrators, roles
- *    and invitations. They cannot be modified by delegated administrators, and the last active
- *    owner can never be removed, deactivated or demoted.
- *  - Delegated administrators hold exactly the pairs of their role or of their custom set.
- *
- * Every Dashboard API call is authorized on the server against these pairs (admin-policy.ts);
- * the website only mirrors them to hide what cannot be used.
- */
 
 export const ADMIN_ACTIONS = ['view', 'create', 'edit', 'reply', 'delete', 'publish', 'export'] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
@@ -61,10 +46,6 @@ export const isAdminPage = (value: unknown): value is AdminPage => typeof value 
 
 const pageActions = (page: AdminPage): readonly AdminAction[] => ADMIN_PAGES[page].actions;
 
-/**
- * Keeps only real (page, action) pairs, in the catalogue's order. Any other action on a page
- * implies "view" (a page cannot be edited without being opened).
- */
 export function normalizePermissions(input: Record<string, readonly string[] | undefined> | null | undefined): PermissionMap {
   const result: PermissionMap = {};
   for (const page of ADMIN_PAGE_KEYS) {

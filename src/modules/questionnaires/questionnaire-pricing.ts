@@ -4,24 +4,6 @@ import { listPriceOptions, resolveIndicativePrice, type IndicativePrice } from '
 import type { FlowPricingLean, FlowQuestionLean, PricingResultLean } from './questionnaire.model.js';
 import type { PricingInput } from './questionnaire.validation.js';
 
-/**
- * "السعر الاسترشادي" of a questionnaire's final step, chosen on the server from the customer's
- * answers. Independent of the recommendation, the documents and the booking: it never changes
- * them, and they never change it.
- *
- * Priority (deterministic):
- *  1. The rules in their stored order (the Dashboard's order, top first). Inactive rules are
- *     skipped. A rule matches when every condition holds: the customer answered the condition's
- *     question with one of its answers. A condition on a question the path did not visit (or that
- *     was removed) never holds.
- *  2. The first matching rule decides. Its result is a price list item or, explicitly, no price.
- *  3. When no rule matches, the fallback decides (a price, or no price). No fallback = no price.
- *  4. A decided price whose item is no longer available (hidden, deleted, zero) shows nothing: it
- *     never falls through to another rule or to the fallback, which could be a different price.
- *
- * Only the price (amount, currency, period, label, note) leaves the server; rule and item ids do
- * not.
- */
 
 export type PriceDecision = { source: 'rule'; ruleIndex: number; result: PricingResultLean } | { source: 'fallback'; result: PricingResultLean } | { source: 'none' };
 
@@ -107,11 +89,6 @@ export async function adminPricingView(pricing: FlowPricingLean | null | undefin
   return { rules, fallback: resultView(pricing?.fallback), warnings };
 }
 
-/**
- * Checks a configuration against the service's questions and the price list and returns it in its
- * stored form. Conditions must name this service's questions and their answers; prices must name
- * existing items of the price list (a hidden one is allowed and reported as a warning).
- */
 export async function storedPricing(input: PricingInput, questions: readonly FlowQuestionLean[]): Promise<FlowPricingLean> {
   const errors: Record<string, string> = {};
   const byQuestion = new Map(questions.map((question) => [question._id.toString(), question]));

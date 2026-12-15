@@ -1,10 +1,3 @@
-/**
- * One-time codes by email, end to end: the registration and password-reset emails as written
- * (hosted logo, no attachment, code only in the body), and the codes themselves (wrong, expired,
- * single use). Throwaway in-memory MongoDB and the development outbox: no email is ever sent.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

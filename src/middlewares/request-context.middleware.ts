@@ -13,15 +13,6 @@ export function getRequestId(res: Response): string | undefined {
   return typeof res.locals.requestId === 'string' ? res.locals.requestId : undefined;
 }
 
-/**
- * First middleware of the app:
- *  - gives every request an id (reuses a well-formed X-Request-Id from the proxy, otherwise a UUID)
- *    and echoes it in the X-Request-Id response header, so a user-reported error can be matched to
- *    the server log line;
- *  - writes one access-log line per request: method, path WITHOUT the query string, status and
- *    duration. Bodies, headers, cookies and tokens are never logged. Successful health checks are
- *    skipped to keep uptime probes out of the log.
- */
 export function requestContext(req: Request, res: Response, next: NextFunction): void {
   const incoming = req.get(REQUEST_ID_HEADER);
   const requestId = incoming && SAFE_REQUEST_ID.test(incoming) ? incoming : randomUUID();

@@ -36,10 +36,6 @@ function duplicateFields(err: { keyPattern?: unknown; keyValue?: unknown }): Fie
   return fields.length > 0 ? Object.fromEntries(fields.map((field) => [field, 'هذه القيمة مستخدمة بالفعل'])) : undefined;
 }
 
-/**
- * Converts any thrown value into an ApiError with a status code, a stable `code` and a safe
- * Arabic message. Anything unrecognized becomes a generic 500 (details only go to the server log).
- */
 export function normalizeError(err: unknown): ApiError {
   if (err instanceof ApiError) return err;
   if (err instanceof ZodError) return zodErrorToApiError(err);
@@ -79,14 +75,6 @@ export function normalizeError(err: unknown): ApiError {
   return ApiError.internal();
 }
 
-/**
- * Centralized error handler. Must be registered after all routes.
- *
- * Response: { success: false, message, code, errors?, details?, requestId }.
- * Clients never receive stack traces, database errors, tokens or other internals. Server-side,
- * 5xx errors are logged with the request id and a reduced error (name / message / code / stack);
- * 4xx errors are expected client mistakes and are not logged as errors.
- */
 export function errorMiddleware(err: unknown, req: Request, res: Response, next: NextFunction): void {
   // The response is already streaming: let Express close the connection.
   if (res.headersSent) return next(err);

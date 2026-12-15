@@ -18,13 +18,6 @@ import { calculatorsRouter } from '../modules/calculators/calculator.routes.js';
 import { articlesRouter } from '../modules/articles/article.routes.js';
 import { appIconRouter } from '../modules/app-icon/app-icon.routes.js';
 
-/**
- * Central API router, mounted at /api.
- *
- * Each feature lives in src/modules/<feature>/ and exports its own router.
- * Protected feature routes use `requireAuth` (src/middlewares/auth.middleware.ts); guests have no
- * session and are rejected with 401.
- */
 export const apiRouter = Router();
 
 apiRouter.use('/auth', authRouter);

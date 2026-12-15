@@ -48,10 +48,6 @@ const sectionView = (doc: PricingSection, publicOnly: boolean) => {
 const sortedSections = async () => (await PricingSectionModel.find().sort({ order: 1, createdAt: 1 }).lean()) as unknown as PricingSection[];
 const getSettingsDoc = async () => (await PricingSettingsModel.findOne({ key: PRICING_SETTINGS_KEY }).lean()) as PricingSettings | null;
 
-/**
- * GET /api/pricing (website and app): the page texts and the active sections with their active
- * items, in the Dashboard order. Sections with no active item are left out.
- */
 export async function getPublicPricing() {
   const [settings, sections] = await Promise.all([getSettingsDoc(), sortedSections()]);
   return {

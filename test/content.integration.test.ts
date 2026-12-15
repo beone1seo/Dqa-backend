@@ -1,13 +1,3 @@
-/**
- * Managed content pages (من نحن, سياسة الخصوصية, الشروط والأحكام) integration tests, against a
- * throwaway in-memory MongoDB. The real database is never touched.
- *
- * Covers: initial pages published once, public read of the published copy only, admin-only
- * editing, validation (plain text, limits, section types per page, unique ids), draft / publish /
- * discard, concurrent edits (409), and legal versions driving registration.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

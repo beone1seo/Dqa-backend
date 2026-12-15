@@ -16,9 +16,6 @@ import {
 } from '../slugs/reserved-routes.js';
 import { isRedirectPath, recordRedirect, releasePaths, removeRedirectsTo } from '../slugs/slug-redirects.store.js';
 
-// ---------------------------------------------------------------------------
-// Public catalogue (website + mobile app)
-// ---------------------------------------------------------------------------
 
 /** One node of the public service tree. Clients address nodes by their slug path. */
 export interface PublicServiceNode {
@@ -49,10 +46,6 @@ export interface PublicServiceNode {
   showOnHome: boolean;
   /** The page guides the customer through questions (GET /api/services/:id/questionnaire). */
   hasQuestionnaire: boolean;
-  /**
-   * Sub-services only, and only when enabled and available: "السعر الاسترشادي" read live from the
-   * price list ("أسعارنا"). Absent = no price is shown (never a zero or a placeholder).
-   */
   indicativePrice?: IndicativePrice;
   /** Website only (absent in responses to the mobile app). */
   seo?: { title: string; description: string; ogImageUrl: string; canonicalUrl: string; robotsIndex: boolean };
@@ -138,11 +131,6 @@ function childrenIndex<T extends { parent?: Types.ObjectId | null; order: number
   return byParent;
 }
 
-/**
- * Active service tree. A node is public only if it and all its ancestors are active, so
- * deactivating a service hides its whole branch. SEO metadata is included only for the website
- * (`includeSeo`); the mobile app never receives it.
- */
 export async function getPublicServiceTree(options: { includeSeo: boolean }): Promise<PublicServiceNode[]> {
   const [nodes, questionnaires] = await Promise.all([ServiceModel.find({}, PUBLIC_FIELDS).lean() as unknown as Promise<TreeSource[]>, servicesWithQuestionnaire()]);
   const byParent = childrenIndex(nodes);
@@ -194,10 +182,6 @@ export async function getPublicServiceTree(options: { includeSeo: boolean }): Pr
   return build('', { category: '', bookingAction: '' });
 }
 
-/**
- * Slug path (root -> node) of every publicly visible node, keyed by id. Used to resolve
- * health-check destinations into routes the apps understand.
- */
 export async function getPublicSlugPaths(): Promise<Map<string, string[]>> {
   const nodes = (await ServiceModel.find({}, { slug: 1, parent: 1, order: 1, title: 1, isActive: 1 }).lean()) as unknown as TreeSource[];
   const byParent = childrenIndex(nodes);
@@ -214,9 +198,6 @@ export async function getPublicSlugPaths(): Promise<Map<string, string[]>> {
   return paths;
 }
 
-// ---------------------------------------------------------------------------
-// Admin
-// ---------------------------------------------------------------------------
 
 export interface AdminService {
   id: string;
@@ -240,10 +221,6 @@ export interface AdminService {
   ogImageUrl: string;
   canonicalUrl: string;
   robotsIndex: boolean;
-  /**
-   * System-generated SEO of the page (from the service's name and content), used for every SEO
-   * field left empty and restored by "عودة للوضع الافتراضي".
-   */
   seoDefaults: { title: string; description: string; ogImageUrl: string };
   subServicesHeading: string;
   intro: string;
@@ -370,10 +347,6 @@ export async function servicePathOf(node: Pick<ServiceLean, '_id' | 'slug' | 'an
   return `${SERVICES_BASE_PATH}/${[...slugs, node.slug].join('/')}`;
 }
 
-/**
- * Current public address of a service by id, or null when it does not exist or is hidden (the
- * service or one of its parents is inactive). Used to resolve notification links and old addresses.
- */
 export async function publicServicePathById(id: Types.ObjectId | string): Promise<string | null> {
   const node = (await ServiceModel.findById(id, { slug: 1, ancestors: 1, isActive: 1 }).lean()) as Pick<ServiceLean, '_id' | 'slug' | 'ancestors' | 'isActive'> | null;
   if (!node?.isActive) return null;
@@ -446,11 +419,6 @@ async function resolveParent(parentId: string | null | undefined): Promise<{ par
   return { parent: parent._id, ancestors: [...(parent.ancestors ?? []), parent._id] };
 }
 
-/**
- * The stored "السعر الاسترشادي" setting of a save. Enabling it needs a sub-service and an item of
- * the price list that customers can see now (active, above zero): a price is never linked blind.
- * The link itself stores only the item's id; the price stays in "أسعارنا".
- */
 async function indicativePriceSetting(input: CreateServiceInput['indicativePrice'], isSubService: boolean) {
   if (!input) return undefined;
   const reference = input.itemId ? await describePriceReference(input.itemId) : null;
@@ -637,13 +605,6 @@ export async function getDeletionImpact(id: string): Promise<ServiceDeletionImpa
   };
 }
 
-/**
- * Deletes a service and its sub-services. Without `force`, a service that has sub-services or is
- * used by the health check is refused with 409 SERVICE_IN_USE (details = the impact), so the
- * dashboard can show exactly what would change. With `force`, every health-check option that
- * opened a deleted node is reset to "not configured" (hidden from the apps until an admin picks a
- * new destination) and an emergency button that opened one goes back to "contact the office".
- */
 export async function deleteService(id: string, force: boolean): Promise<{ deleted: number; detachedOptions: number }> {
   const node = await findServiceOrThrow(id);
   const impact = await getDeletionImpact(id);

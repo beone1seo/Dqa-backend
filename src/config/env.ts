@@ -5,10 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { createLogger } from '../utils/logger.js';
 
-/**
- * Validates and exposes environment variables.
- * The process fails fast at startup if a required variable is missing or invalid.
- */
 const optionalString = z
   .string()
   .trim()
@@ -74,17 +70,10 @@ const envSchema = z
     // Admin uploads (service images). Optional: defaults to ./uploads next to the running app.
     UPLOADS_DIR: optionalString,
 
-    // Customer documents (private files, never served statically). Defaults to ./private-documents
-    // next to the running app (development only): in production it must be an absolute path to a
-    // persistent folder OUTSIDE the deployed app folder, or uploads are refused (see env.documents).
     DOCUMENTS_DIR: optionalString,
     /** Largest accepted customer document, in megabytes. */
     DOCUMENT_MAX_MB: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().min(1).max(50).default(10)),
 
-    // Server-side 301 redirects of old service / page addresses: absolute path of the website's
-    // .htaccess (its public_html) when the API runs on the same hosting account and may write it.
-    // Optional: when empty, the rules are served at GET /api/redirects/htaccess and the website build
-    // bakes them into dist/.htaccess instead.
     WEBSITE_HTACCESS_PATH: optionalString,
     /** Public origin of this API (https://api.example.com): absolute image addresses in prerendered article pages. */
     API_PUBLIC_URL: optionalString,
@@ -189,13 +178,6 @@ const raw = parsed.data;
 const isProduction = raw.NODE_ENV === 'production';
 const documentsDir = path.resolve(raw.DOCUMENTS_DIR ?? 'private-documents');
 
-/**
- * The deployed app folder: the backend package root (the folder holding package.json and dist/),
- * found from this module's own location (src/config or dist/config -> two levels up). It must NOT be
- * process.cwd(): process managers (Hostinger / LiteSpeed lsnode, Passenger, PM2 with another cwd) may
- * start the app from the home folder or from "/", which made every DOCUMENTS_DIR look "inside the
- * app folder" and refused every document upload (503 DOCUMENT_STORAGE_UNAVAILABLE).
- */
 export const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** True when `target` is `folder` itself or somewhere inside it. */
@@ -207,11 +189,6 @@ function isInside(target: string, folder: string): boolean {
 /** Public website origin: SITE_URL, else the first WEB_URL origin, else '' (unknown). */
 const siteUrl = (raw.SITE_URL || parseOrigins(raw.WEB_URL)[0] || '').replace(/\/+$/, '');
 
-/**
- * Where Hostinger keeps the website's .htaccess when the API runs on the same account:
- * /home/<user>/domains/<site domain>/public_html/.htaccess. Only a candidate, used when
- * WEBSITE_HTACCESS_PATH is not set and only if the file exists (redirect-sync.ts).
- */
 function defaultHtaccessPath(): string | null {
   if (!isProduction || !siteUrl) return null;
   const home = [APP_ROOT, os.homedir()].map((folder) => /^\/home\/[^/]+/.exec(folder)?.[0]).find(Boolean);
@@ -249,11 +226,6 @@ export const env = Object.freeze({
     dir: documentsDir,
     /** False when DOCUMENTS_DIR is not set: files then live next to the app (lost on redeploys on most hosts). */
     dirConfigured: Boolean(raw.DOCUMENTS_DIR),
-    /**
-     * True when the folder is the app folder or inside it (the folder a deployment replaces, e.g.
-     * ./private-documents). The app folder is the backend package root (APP_ROOT), not the
-     * process's working folder.
-     */
     insideAppDir: isInside(documentsDir, APP_ROOT),
     maxFileBytes: raw.DOCUMENT_MAX_MB * 1024 * 1024,
   }),

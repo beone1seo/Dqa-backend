@@ -33,12 +33,6 @@ import {
   requestSummaryView,
 } from './reviews.views.js';
 
-/**
- * Customer side of review requests. Isolation: every query is scoped by `owner` = the verified
- * session's user id, so another customer's request, offer or file behaves exactly like one that
- * does not exist (404). Customers can only: create a request, add their own documents, reply,
- * and accept / reject the open quotation. They never set a status, a price or an owner.
- */
 
 const log = createLogger('reviews');
 
@@ -84,10 +78,6 @@ export async function recordEvent(event: {
   return id.toString();
 }
 
-/**
- * The customer's own documents among `items`, in the given order. Any id that is not one of the
- * customer's documents gives the same 404 as a missing document (no information about others).
- */
 async function ownedDocuments(owner: Types.ObjectId, items: AttachmentInput[]): Promise<Types.ObjectId[]> {
   const ids = items.map((item) => oid(item.id));
   const found = await CustomerDocumentModel.countDocuments({ _id: { $in: ids }, owner });
@@ -324,10 +314,6 @@ export async function addDocuments(userId: string, id: string, items: Attachment
   return getRequest(userId, id);
 }
 
-/**
- * Atomically appends documents (skipping ones already attached) under `guard` conditions. Returns
- * how many were added. 409 when nothing new, too many documents, or the request changed meanwhile.
- */
 async function pushDocuments(
   request: { _id: Types.ObjectId; owner: Types.ObjectId; documents: { document: Types.ObjectId }[] },
   items: AttachmentInput[],
@@ -360,10 +346,6 @@ async function pushDocuments(
   return fresh.length;
 }
 
-/**
- * A customer message (optionally with more documents). Answering an information request moves the
- * request back to `submitted`, so DQA sees it again in its queue.
- */
 export async function sendMessage(userId: string, id: string, input: CustomerMessageInput) {
   const request = await ownedRequest(userId, id);
   const status = request.status as ReviewStatus;

@@ -77,10 +77,6 @@ export async function createSession(userId: Types.ObjectId, platform: ClientPlat
 
 const invalidRefresh = () => ApiError.unauthorized('انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى', { code: 'REFRESH_INVALID' });
 
-/**
- * Exchanges a refresh token for a new token pair (rotation). The old refresh token stops working
- * immediately. Re-use of a rotated token revokes the whole session.
- */
 export async function rotateRefreshToken(refreshToken: string): Promise<{ tokens: SessionTokens; userId: Types.ObjectId }> {
   const oldHash = hashToken(refreshToken);
   const newToken = generateToken(48);

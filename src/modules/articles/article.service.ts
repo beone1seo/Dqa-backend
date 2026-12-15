@@ -8,20 +8,6 @@ import { ArticleModel, type Article, type ArticleBlock, type ArticleImageRef, ty
 import { articleImageKeys, ensureThumbnail, imageUrl, releaseArticleImages, storedImage, thumbUrl } from './article-images.js';
 import type { ArticleBlockInput, ArticleInput } from './article.validation.js';
 
-/**
- * Articles ("المقالات"): Dashboard management and the public website views.
- *
- *  - Draft / published: only published articles exist publicly (list, page, sitemap, prerendered
- *    HTML). Editing a published article updates it live; it must stay complete (see
- *    publishProblems). Unpublishing keeps the first publication date.
- *  - Slugs are unique (database index); a taken slug is refused with a clear message. Changing the
- *    slug of an article that has been published keeps its old address working: it answers 301 to
- *    the current address (old-address table, website .htaccess and in-app fallback), as for
- *    services and pages.
- *  - Images are image-store keys checked against the real files; their dimensions come from the
- *    files, never from the client. Images an article stops using are released (deleted when nothing
- *    else uses them).
- */
 
 export const articlePath = (slug: string) => `${ARTICLES_BASE_PATH}/${slug}`;
 

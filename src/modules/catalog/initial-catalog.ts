@@ -1,10 +1,3 @@
-/**
- * One-time initial content for the database: the service catalogue and quick health check that
- * the apps used to ship hard-coded (source: "المطلوب لعمل تطبيق موبايل محاسبي.pdf" and the approved
- * designs 12, 13, 14, 16, 17). Imported automatically at server start (catalog-seed.ts) into an
- * EMPTY catalogue, once; after that, the Admin Dashboard is the only source of truth. Neither the
- * public API nor the website / app read this file.
- */
 
 export interface SeedService {
   slug: string;

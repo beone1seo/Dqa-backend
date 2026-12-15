@@ -59,10 +59,6 @@ questionnairesRouter.get(
   }),
 );
 
-/**
- * "السعر الاسترشادي" of the final step for the customer's answers (website and app alike). The
- * answers are validated as a complete path of the current flow; `price` null = none is shown.
- */
 questionnairesRouter.post(
   '/services/:serviceId/questionnaire/price',
   requireClient,

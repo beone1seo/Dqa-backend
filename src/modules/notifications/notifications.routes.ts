@@ -14,26 +14,6 @@ import {
   updatePreferencesSchema,
 } from './notifications.validation.js';
 
-/**
- * /api/notifications
- *
- * Push destinations (open to guests; a valid session attaches the destination to the user):
- *   GET  /web-push/public-key
- *   PUT  /subscriptions            register / refresh a browser subscription or Expo token
- *   POST /subscriptions/remove     remove one destination
- *
- * Inbox and preferences (signed-in users only; every operation is scoped to the caller):
- *   GET    /                       list, newest first (?cursor=&limit=&unread=true)
- *   GET    /unread-count
- *   GET    /stream                 Server-Sent Events: real-time inbox changes
- *   GET    /preferences            { pushEnabled }
- *   PUT    /preferences            { pushEnabled: boolean }
- *   POST   /read-all               {}
- *   DELETE /                       delete all
- *   GET    /:id
- *   POST   /:id/read               {}
- *   DELETE /:id
- */
 export const notificationsRouter = Router();
 notificationsRouter.use(requireClient, requireJson);
 

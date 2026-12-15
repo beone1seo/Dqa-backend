@@ -11,11 +11,6 @@ import {
   PAGE_LAYOUTS,
 } from './content.constants.js';
 
-/**
- * Admin input of the managed pages. Every text is plain text (rendered as text by both clients,
- * never as HTML), normalised (NFC, no control characters) and length-limited, so content can
- * never inject markup or overflow the design. Unknown fields are refused (strict objects).
- */
 
 // Control characters except tab / line feed.
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;

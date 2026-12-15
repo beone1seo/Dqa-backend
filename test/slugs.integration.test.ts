@@ -1,9 +1,3 @@
-/**
- * Slugs, old-address redirects, dynamic content pages, SEO defaults and the sitemap, against a
- * throwaway in-memory MongoDB (the real database is never touched).
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

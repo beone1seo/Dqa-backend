@@ -5,11 +5,6 @@ import { ApiError } from '../../utils/ApiError.js';
 
 const maxMb = Math.round(env.documents.maxFileBytes / 1024 / 1024);
 
-/**
- * One file (part "file") plus the text fields name / category / notes. The file is held in memory
- * (at most DOCUMENT_MAX_MB) until its content is checked; nothing is written before that.
- * UTF-8 part parameters keep Arabic file names intact.
- */
 const upload = multer({
   storage: multer.memoryStorage(),
   defParamCharset: 'utf8',

@@ -103,10 +103,6 @@ function withAppointment(content: NotificationContent, appointment: Appointment 
   };
 }
 
-/**
- * User-facing text of each notification type (Arabic). Only safe information: no password, OTP,
- * reset token, IP address or device identifier is ever included.
- */
 export function notificationContent(type: AccountNotificationType, ctx: TemplateContext): NotificationContent {
   switch (type) {
     case 'account_created':
@@ -167,10 +163,6 @@ export function notificationContent(type: AccountNotificationType, ctx: Template
   }
 }
 
-/**
- * Contact form notifications. Admins see who wrote, about what and when; the customer only the
- * message number. The text of the messages is never included (push text can show on a lock screen).
- */
 function contactContent(type: ContactNotificationType, ctx: TemplateContext): NotificationContent {
   const contact = ctx.contact;
   if (!contact) throw new Error('Contact notification without contact context');
@@ -206,12 +198,6 @@ function contactContent(type: ContactNotificationType, ctx: TemplateContext): No
   }
 }
 
-/**
- * Review request notifications. The customer only sees the request number and generic wording:
- * never message contents, prices or file names (push text can show on a lock screen). An appointment
- * is included, so the customer sees when and where at once. Admins also see the customer's name and
- * the date. Service requests (`questionnaire`) never mention documents the customer did not send.
- */
 function reviewContent(type: ReviewNotificationType, ctx: TemplateContext): NotificationContent {
   const review = ctx.review;
   if (!review) throw new Error('Review notification without review context');

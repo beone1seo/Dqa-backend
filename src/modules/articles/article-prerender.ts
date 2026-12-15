@@ -9,24 +9,6 @@ import { websiteRoot } from '../slugs/redirect-sync.js';
 import { allPublishedArticles, publicArticleView } from './article.service.js';
 import { injectIntoTemplate, renderArticle, renderArticleList, type ListPageSeo, type RenderedPage } from './article-render.js';
 
-/**
- * Prerendered article pages, so search engines and link previews get each article's metadata and
- * text in the HTML itself, not only after JavaScript runs.
- *
- * The website is a static build on LiteSpeed / Apache (Hostinger). For every published article a
- * file prerender/articles/<slug>.html (and prerender/articles.html for the list) is the website's
- * own index.html with the article's <head> tags and content inserted. The website's .htaccess serves
- * that file for /articles/<slug> when it exists (and refuses direct requests to /prerender/), and
- * falls back to the normal app otherwise. React then starts as on any page.
- *
- * Kept current two ways, like the redirect rules (modules/slugs/redirect-sync.ts):
- *  - when the API can reach the website's folder (WEBSITE_HTACCESS_PATH, or the standard Hostinger
- *    location): files are written after every article change (debounced), at startup and every
- *    10 minutes (repairs after a website deployment), and files of unpublished / deleted / renamed
- *    articles are removed;
- *  - the website build fetches GET /api/articles/prerender and writes the same files into dist/.
- * Writes are atomic (temporary file + rename) and skipped when nothing changed.
- */
 
 const log = createLogger('article-prerender');
 
@@ -215,13 +197,6 @@ export function startArticlePrerender(): void {
   setInterval(() => void runArticlePrerender(), SYNC_INTERVAL_MS).unref();
 }
 
-/**
- * Dashboard hook on the articles routes: remembers this API's public origin when API_PUBLIC_URL is
- * not set (any authenticated admin request, reads included, behind the trusted proxy) and, once a
- * change succeeded, refreshes the prerendered pages. SEO changes of the list page ("إدارة SEO" >
- * المقالات) are picked up the same way. The run at server start comes before any request, so when it
- * stopped for lack of an origin it is repeated as soon as the origin is known.
- */
 export function prerenderAfterArticleWrites(req: Request, res: Response, next: NextFunction): void {
   if (!env.apiPublicUrl) {
     const host = req.get('host');

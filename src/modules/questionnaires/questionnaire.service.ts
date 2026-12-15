@@ -9,11 +9,6 @@ import { listPriceOptions, resolveIndicativePrices, type IndicativePrice, type P
 import { adminPricingView, priceForAnswers, pricingConfigured, storedPricing } from './questionnaire-pricing.js';
 import type { AnswerInput, BlockInput, FlowOptionInput, PricingInput, QuestionInput, QuestionUpdateInput, SettingsInput } from './questionnaire.validation.js';
 
-/**
- * Service questionnaires: the public flow, the server-side check of a customer's answers, and the
- * Dashboard editor. The clients only render what `getPublicFlow` returns; which answer leads where
- * is decided here, for the clients and for a submission alike.
- */
 
 const oid = (value: string | Types.ObjectId) => new Types.ObjectId(value.toString());
 
@@ -46,20 +41,12 @@ export interface PublicFlow {
       icon: string;
       blocks: FlowBlock[];
       action: PublicFlowAction;
-      /**
-       * Price of this answer, read now from "أسعارنا" (null: the answer has no price, or its item is
-       * hidden, zero or deleted). Shown next to the answer once chosen; never a total.
-       */
       price: IndicativePrice | null;
     }[];
   }[];
   result: { title: string; text: string };
   actionLabel: string;
   popup: { title: string; contactMethods: { value: ContactPreference; label: string }[] };
-  /**
-   * Some answers can lead to an "السعر الاسترشادي" on the final step: the client then asks
-   * POST /api/services/:id/questionnaire/price with the answers (the rules stay on the server).
-   */
   hasIndicativePrice: boolean;
 }
 
@@ -75,11 +62,6 @@ async function inheritedActionLabel(node: Pick<ServiceLean, 'bookingAction' | 'a
   return [...ancestors].reverse().map((id) => labels.get(id.toString()) ?? '').find(Boolean) ?? '';
 }
 
-/**
- * The questionnaire as the website and the app run it. Destinations are resolved here: an answer
- * whose next question was deactivated or deleted ends the flow, and an answer that opens a hidden
- * service ends it too, so a customer never reaches a dead end.
- */
 export async function getPublicFlow(serviceId: string): Promise<PublicFlow> {
   const paths = await getPublicSlugPaths();
   const path = paths.get(serviceId);
@@ -152,12 +134,6 @@ export interface AnswerSnapshot {
   price?: IndicativePrice;
 }
 
-/**
- * Follows the customer's answers through the current flow, from its first question to its end, and
- * returns them with their texts. Anything that does not match (a skipped question, an answer of
- * another question, an unfinished path, a flow an admin changed meanwhile) is refused: a stored
- * request always describes a complete, valid path.
- */
 export async function resolveAnswers(serviceId: string, answers: AnswerInput[], contactPreference: ContactPreference): Promise<AnswerSnapshot[]> {
   const flow = await getPublicFlow(serviceId);
   if (!flow.available) throw unavailable();
@@ -201,11 +177,6 @@ function walkAnswers(flow: PublicFlow, answers: AnswerInput[]): AnswerSnapshot[]
   return snapshots;
 }
 
-/**
- * "السعر الاسترشادي" of the final step for the customer's answers. The answers are checked exactly
- * like a submission's (a complete, valid path of the current flow); nothing is stored and the
- * answers, the recommendation and the booking are not affected. `price` null = no price is shown.
- */
 export async function indicativePriceFor(serviceId: string, answers: AnswerInput[]): Promise<{ price: IndicativePrice | null }> {
   const flow = await getPublicFlow(serviceId);
   if (!flow.available) throw unavailable();
@@ -218,11 +189,6 @@ export async function indicativePriceFor(serviceId: string, answers: AnswerInput
 
 // ---------------------------------------------------------------- admin
 
-/**
- * Dashboard view of an answer's price: the "أسعارنا" item it names now (label, section, amount),
- * `available` false when customers would not see it (hidden, zero) and `missing` when the item
- * was deleted. null = the answer has no price.
- */
 function answerPriceView(id: Types.ObjectId | null | undefined, priceList: ReadonlyMap<string, PriceOption>) {
   if (!id) return null;
   const item = priceList.get(id.toString());
@@ -480,15 +446,6 @@ async function storedOptions(service: Types.ObjectId, options: readonly FlowOpti
   }));
 }
 
-/**
- * The "أسعارنا" item of each answer (array index -> id or null), checked against the price list:
- *  - absent `priceItemId` keeps the answer's current price (a new answer has none); null removes it;
- *  - a newly chosen price must exist and be visible to customers (active item and section, amount
- *    above zero): only real prices are linked, the amount is never typed in the Dashboard;
- *  - an unchanged price that was hidden later stays linked (it shows nothing until it is visible
- *    again, and the Dashboard warns), but one deleted from the price list must be removed or
- *    replaced.
- */
 async function answerPrices(options: readonly FlowOptionInput[], current: readonly FlowOptionLean[], errors: Record<string, string>): Promise<(Types.ObjectId | null)[]> {
   const currentOf = new Map(current.map((option) => [option._id.toString(), option.priceItem ? option.priceItem.toString() : null]));
   const wanted = options.map((option) => (option.priceItemId !== undefined ? option.priceItemId : option.id ? (currentOf.get(option.id) ?? null) : null));
@@ -551,10 +508,6 @@ export async function reorderQuestions(serviceId: string, orderedIds: string[]) 
   return getAdminFlow(serviceId);
 }
 
-/**
- * Deletes a question. While other answers lead to it (or it is the first question) it is refused
- * with 409 QUESTION_IN_USE and those answers, unless `force`: they then end the flow instead.
- */
 export async function deleteQuestion(serviceId: string, questionId: string, force: boolean) {
   const service = oid(serviceId);
   const id = oid(questionId);

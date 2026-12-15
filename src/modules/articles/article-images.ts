@@ -15,26 +15,6 @@ import { SeoPageModel } from '../seo/seo.model.js';
 import { IMAGE_KEY_PATTERN } from './article.constants.js';
 import { ArticleModel } from './article.model.js';
 
-/**
- * Article image store: <UPLOADS_DIR>/articles, served read-only at /uploads/articles (app.ts).
- *
- * Every upload is optimized before it is stored, and only the optimized file is kept:
- *  - type checked from the real bytes (PNG, JPEG or WebP; SVG / GIF refused), max 8 MB, max
- *    40 megapixels;
- *  - auto-rotated, resized to fit 1600x1600 (never enlarged), metadata (EXIF, GPS) stripped,
- *    encoded as WebP (quality 80);
- *  - named by the SHA-256 of the uploaded bytes (<key>.webp): the same image uploaded twice is
- *    stored once (the second upload reuses the file, nothing is re-encoded);
- *  - a 640 px thumbnail (<key>-sm.webp) exists only for images used as an article cover (list
- *    cards); it is made when the article is saved and removed when no cover uses the image.
- * Writes go to a temporary file in the same folder, then an atomic rename: a crash never leaves a
- * half-written image under a real name.
- *
- * Deletion is reference-safe: a file is removed only when no article (cover, content, Open Graph
- * image) and no other content (services, content pages, SEO settings, which may hold an
- * /uploads/articles/... address) uses it. Uploads that were never saved in an article (editor
- * closed, image replaced) are removed by the periodic sweep after a grace period.
- */
 
 const log = createLogger('article-images');
 
@@ -163,11 +143,6 @@ const keysIn = (text: string, into: Set<string>) => {
   for (const match of text.matchAll(ADDRESS)) into.add(match[1]!);
 };
 
-/**
- * Keys in use: every article, plus /uploads/articles/... addresses typed into other content
- * (services, content pages, SEO settings accept any uploaded image address). `covers` = keys whose
- * thumbnail is needed.
- */
 async function keysInUse(): Promise<{ used: Set<string>; covers: Set<string> }> {
   const used = new Set<string>();
   const covers = new Set<string>();
@@ -196,10 +171,6 @@ async function removeFile(file: string): Promise<boolean> {
   }
 }
 
-/**
- * After an article was saved or deleted: removes the images (and cover thumbnails) it no longer
- * uses, unless something else still uses them. Never throws (the article change already happened).
- */
 export async function releaseArticleImages(candidates: Iterable<string>): Promise<void> {
   const keys = [...new Set(candidates)].filter((key) => IMAGE_KEY_PATTERN.test(key));
   if (!keys.length) return;

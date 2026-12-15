@@ -23,15 +23,6 @@ async function liveServicePaths(): Promise<Set<string>> {
   return new Set([...paths.values()].map((parts) => `${SERVICES_BASE_PATH}/${parts.join('/')}`));
 }
 
-/**
- * One step for a service address. Service slugs are unique across the whole catalogue, so the last
- * segment identifies the service on its own, whatever happened to its parents:
- *  1. a service lives under that slug now -> its current path (parents renamed or moved);
- *  2. otherwise an old address ending in that slug -> its service's current path (the service
- *     itself was renamed), the most recent owner first;
- *  3. otherwise the longest old prefix, plus the rest (e.g. a parent renamed, with a child slug
- *     that is resolved in the next step).
- */
 async function resolveServiceStep(path: string): Promise<string | null> {
   const segments = path.split('/').filter(Boolean).slice(1); // without "services"
   if (segments.length === 0 || segments.length > MAX_SEGMENTS) return null;
@@ -81,21 +72,12 @@ async function publishedArticlePathById(id: unknown): Promise<string | null> {
   return doc?.slug ? `${ARTICLES_BASE_PATH}/${doc.slug}` : null;
 }
 
-/**
- * An old article address: the article it belonged to, at its current address when published.
- * Article addresses are flat and the entry names the article itself, so this is always one hop.
- */
 async function resolveArticle(path: string): Promise<ResolvedRedirect | null> {
   const entry = await SlugRedirectModel.findOne({ kind: 'article', fromPath: path }, { target: 1 }).lean();
   const current = entry ? await publishedArticlePathById(entry.target) : null;
   return current && current !== path ? { path: current, kind: 'article' } : null;
 }
 
-/**
- * Where an old address leads now, or null. Old addresses always resolve through the target's id to
- * its current address, never to another stored path, and every hop must change the address and
- * never revisit one: a redirect loop is impossible. The result is a live address, or null.
- */
 export async function resolveRedirect(rawPath: string): Promise<ResolvedRedirect | null> {
   const start = normalizePath(rawPath);
   if (/^\/articles\/[a-z0-9-]+$/.test(start)) return resolveArticle(start);

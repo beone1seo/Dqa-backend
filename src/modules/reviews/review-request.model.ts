@@ -14,22 +14,6 @@ import {
   TRANSACTION_VOLUMES,
 } from './review.constants.js';
 
-/**
- * A customer's review request.
- *
- * Ownership: `owner` is the signed-in user's id from the verified session, immutable. Every customer
- * query is scoped by it, so another customer's request behaves like one that does not exist.
- *
- * Attached documents are references to the customer's own documents (`customer_documents`), kept
- * in this document (`documents[]`): one atomic write creates the request with all its attachments
- * (no partial request without documents), a document can be attached to several requests without
- * copying its file, and "is this document used by a request?" is one indexed query (document
- * locking). Attachments are never removed, so the request history stays intact.
- *
- * `profile` is a snapshot of the customer details at submission (PDF p.23-24 "من أنتم"), kept for
- * historical accuracy; the account itself is not changed. `service` is a snapshot of the chosen
- * catalogue node (id + title + path at submission time).
- */
 
 const attachmentSchema = new Schema(
   {
@@ -39,10 +23,6 @@ const attachmentSchema = new Schema(
     /** 'initial' = sent with the request, 'additional' = added later (e.g. answering an information request). */
     stage: { type: String, enum: ['initial', 'additional'], required: true },
     addedAt: { type: Date, required: true },
-    /**
-     * Set when the customer deleted the document later (outside the active review): the request
-     * keeps the attachment with the document's name at that time, so its history stays readable.
-     */
     removedAt: { type: Date, default: undefined },
     removedName: { type: String, trim: true, maxlength: 200, default: undefined },
   },
@@ -66,10 +46,6 @@ const profileSchema = new Schema(
   { _id: false, strict: 'throw' },
 );
 
-/**
- * One answered question of a service questionnaire, with its texts and the message the customer saw:
- * a later change in the Dashboard never alters what was submitted.
- */
 const answerSchema = new Schema(
   {
     questionId: { type: Schema.Types.ObjectId, required: true },
@@ -86,11 +62,6 @@ const answerSchema = new Schema(
       ],
       default: [],
     },
-    /**
-     * Price of the chosen answer as the customer saw it when submitting (from "أسعارنا"). A copy,
-     * like the texts above: later price list changes never rewrite a submitted request. Absent =
-     * the answer had no price (or the request predates answer prices).
-     */
     price: {
       type: new Schema(
         {
@@ -164,10 +135,6 @@ const reviewRequestSchema = new Schema(
     },
     /** Admin handling the request (optional). */
     assignedAdmin: { type: Schema.Types.ObjectId, ref: 'User', default: undefined },
-    /**
-     * The customer deleted their account: the request was kept (it reached a quotation) with the
-     * customer's personal details removed (modules/users/account-deletion.service.ts).
-     */
     customerDeletedAt: { type: Date, default: undefined },
   },
   { timestamps: true, strict: 'throw', versionKey: false, collection: 'review_requests' },

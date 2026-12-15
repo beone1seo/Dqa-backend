@@ -1,10 +1,3 @@
-/**
- * "المقالات": Dashboard management, image optimization and clean-up, public APIs, SEO (sitemap,
- * prerendered pages) and permissions, against a throwaway in-memory MongoDB and temporary folders
- * (the real database, uploads and website are never touched).
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

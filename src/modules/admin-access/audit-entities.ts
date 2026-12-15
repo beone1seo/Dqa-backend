@@ -10,10 +10,6 @@ import { ServiceFlowModel, ServiceQuestionModel } from '../questionnaires/questi
 import { SeoPageModel } from '../seo/seo.model.js';
 import type { EntityKind } from './admin-policy.js';
 
-/**
- * Current state of the record a Dashboard request changes, for the audit trail's before / after
- * values. Ids come from the URL: an invalid one simply yields null (the route itself answers 404).
- */
 const byId = (id: string) => (Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null);
 
 export async function loadAuditEntity(kind: EntityKind, id: string, subId: string): Promise<unknown> {

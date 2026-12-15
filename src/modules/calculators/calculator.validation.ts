@@ -214,12 +214,6 @@ export const configBodySchema = z.strictObject({ config: z.record(z.string(), z.
 
 export const confirmSchema = z.strictObject({ confirm: z.literal(true, { error: 'يجب تأكيد العملية' }) });
 
-/**
- * Approval of one output. The visible formulas are the only authoritative source: "formula" applies
- * the formula output; "custom" (a written text) is accepted only for a combination added in the
- * Dashboard, which has no formula output (checked in the service). The hidden table is not a source.
- * Fees are edited with feeOverrideSchema.
- */
 export const approveOutcomeSchema = z
   .strictObject({
     field: z.enum(['recommendation', 'documents'], { error: 'حقل غير صالح' }),

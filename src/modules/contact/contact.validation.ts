@@ -7,10 +7,6 @@ import { appointmentSchema } from '../requests/appointment.js';
 import { replyDestinationSchema } from '../requests/reply-destination.js';
 import { CONTACT_LIMITS, CONTACT_STATUSES, CONTACT_TOPICS, SOCIAL_ICONS } from './contact.constants.js';
 
-/**
- * Request schemas of the contact module. All strict: an owner, a status or an author can never be
- * sent by a customer; they come from the session and the dedicated actions.
- */
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/;
 const SINGLE_LINE_CONTROL = /[\u0000-\u001f\u007f‪-‮⁦-⁩]/;

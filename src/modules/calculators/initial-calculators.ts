@@ -1,21 +1,6 @@
 import type { CalculatorKind, CalculatorPageKey } from './calculator.model.js';
 import { WORKBOOK_ADVISORS, WORKBOOK_CALENDAR, WORKBOOK_COMPARISON, WORKBOOK_START, WORKBOOK_TAX_SHEET, WORKBOOK_TEXTS } from './workbook-data.js';
 
-/**
- * The calculators as they are in DQA_Dynamic_Client_System_v13.xlsx: inserted once into a database
- * without calculators (calculator-seed.ts), and used by the Dashboard's "استعادة قيم الملف الأصلي".
- * The clients never read this file.
- *
- * Labels lose only their numbering ("1. ") and final colon; every rule value is the workbook's:
- *  - simplified tax bands: the IF chain of ابدأ_هنا!D14 / D15 (see `sourceFormulas`);
- *  - Form 41 / VAT options: the dropdown lists of حاسبة الضرائب المبسطة!B6 / B13 and the rates of
- *    B7 / B14;
- *  - advisors: questions, options and both sources of every output (workbook-data.ts, generated).
- *
- * The workbook writes "مقاولات" as "مقاوالت"; every text taken from it is corrected (`fixSpelling`),
- * so neither a new database nor a restore brings the misspelling back. Only the Excel formulas kept
- * as a reference (`sourceFormulas`) stay exactly as in the file.
- */
 
 /** Spelling corrections of the workbook's texts: [as written in the file, correct]. */
 const SPELLING_FIXES: readonly (readonly [string, string])[] = [['مقاوالت', 'مقاولات']];

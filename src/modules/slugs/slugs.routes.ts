@@ -13,16 +13,6 @@ import { resolveRedirect } from './redirect-resolver.js';
 import { currentRedirectBlock, getRedirectSyncState, runRedirectSync } from './redirect-sync.js';
 import { SlugRedirectModel } from './slug-redirect.model.js';
 
-/**
- * Old addresses (public):
- *
- *   GET /api/redirects/resolve?path=/services/old-slug/child
- *       200 { path: "/services/new-slug/child", kind: "service" }   the address to open instead
- *       404 REDIRECT_NOT_FOUND                                         nothing lives there any more
- *
- * The website and the app call it only when an address does not match any current service or page
- * (a bookmark, a shared link, an old notification), then replace the address with the answer.
- */
 export const redirectsRouter = Router();
 
 const resolveQuerySchema = z.strictObject({
@@ -84,13 +74,6 @@ redirectsRouter.get(
   }),
 );
 
-/**
- * Dashboard (mounted under /api/admin, admins only):
- *
- *   GET /api/admin/slugs/check?kind=service|page&slug=...&exclude=<service id | page key>
- *       { available, reason, replacesRedirect }   live validation of the slug fields
- *   GET /api/admin/redirects                      the old addresses kept for compatibility
- */
 export const adminSlugsRouter = Router();
 
 adminSlugsRouter.get(

@@ -16,11 +16,6 @@ export function getWebPushPublicKey(): string {
   return env.webPush.publicKey;
 }
 
-/**
- * Creates or refreshes a push destination. Signed-in requests attach it to the user; guest requests
- * store it without an account (and detach it from a previous user after sign-out). Any older
- * destination of the same installation and channel (expired subscription, rotated token) is removed.
- */
 export async function registerSubscription(input: RegisterSubscriptionInput, userId: string | null): Promise<{ scope: SubscriptionScope }> {
   if (input.channel === 'web') getWebPushPublicKey(); // web push must be configured to accept browser subscriptions
 

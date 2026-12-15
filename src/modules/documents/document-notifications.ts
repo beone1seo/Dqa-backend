@@ -8,11 +8,6 @@ const log = createLogger('documents');
 /** Uploads of one customer within this time are announced once while the admin has not read it. */
 const BATCH_MS = 10 * 60_000;
 
-/**
- * Tells the admins that a customer uploaded documents. Customers usually upload several files in a
- * row: an admin who still has an unread notification about this customer from the last few minutes
- * is not notified again (it already opens the same list). Never fails the upload.
- */
 export function notifyAdminsOfUpload(userId: string, documentId: string, at: Date): void {
   setImmediate(() => {
     (async () => {

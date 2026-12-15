@@ -48,62 +48,6 @@ import { parseImageUpload, uploadServiceImage } from './admin-uploads.js';
 import * as controller from './admin.controller.js';
 import { listUsersQuerySchema, userDetailsQuerySchema } from './admin.validation.js';
 
-/**
- * /api/admin: Admin Dashboard API. Every route requires a signed-in account whose role is
- * `admin` (checked against the database on each request); normal users get 403 ADMIN_REQUIRED,
- * guests 401.
- *
- *   GET    /overview
- *   GET    /icons
- *   POST   /uploads/image                 multipart "image" (PNG / JPG / WebP, max 2 MB)
- *
- *   GET    /services                      flat list, parents before children
- *   POST   /services
- *   PUT    /services/reorder              { parentId, orderedIds }
- *   GET    /services/:id
- *   PATCH  /services/:id                  any field, parentId moves the node (with its subtree)
- *   GET    /services/:id/impact           what deleting would remove / detach
- *   POST   /services/:id/seo/restore-defaults   clear the custom SEO values (generated defaults apply)
- *   DELETE /services/:id?force=true       409 SERVICE_IN_USE without force when it has children or references
- *
- *   GET    /health-check                  settings + all questions + configuration warnings
- *   PUT    /health-check/settings
- *   POST   /health-check/questions
- *   PUT    /health-check/questions/reorder
- *   PATCH  /health-check/questions/:id
- *   GET    /health-check/questions/:id/impact
- *   DELETE /health-check/questions/:id?force=true
- *
- *   GET    /users                         ?search=&status=&role=&volume=&push=&from=&to=&sort=&page=&limit=
- *   GET    /users/details?email=
- *
- *   GET    /documents/summary               customers and documents totals
- *   GET    /documents/customers             ?search=&sort=newest|name|documents|lastUpload&page=&limit=
- *   GET    /documents/customers/documents   ?email=&category=&page=&limit=
- *   GET    /documents/:id/customer          whose document this is (notification links)
- *   GET    /documents/:id/file              ?disposition=inline|attachment  (read-only: no admin edit / delete)
- *
- *   GET    /notifications/config            text limits, push channels configured
- *   GET    /notifications/campaigns         ?search=&status=&page=&limit=
- *   POST   /notifications/campaigns         save a draft (never sends); requestKey makes retries safe
- *   GET    /notifications/campaigns/:id
- *   PATCH  /notifications/campaigns/:id     drafts only
- *   DELETE /notifications/campaigns/:id     drafts only (sent campaigns stay in the history)
- *   POST   /notifications/campaigns/:id/send  { confirm: true, platform, audience } -> queued
- *
- *   GET    /seo/pages                       saved SEO settings of the website pages
- *   PUT    /seo/pages/:key                  save one page
- *   POST   /seo/pages/:key/restore-defaults back to the page's original default metadata
- *   DELETE /seo/pages/:key                  same, and removes a custom (SEO-only) page
- *
- *   GET|PUT /contact/settings               contact details and social links
- *   GET    /contact/messages, /contact/messages/:id, PATCH …/status, POST …/replies, DELETE
- *
- *   /calculators/...                     "إدارة الآلة الحاسبة" (modules/calculators/calculator.routes.ts)
- *
- *   GET    /slugs/check                     ?kind=service|page&slug=&exclude=  slug availability
- *   GET    /redirects                       old addresses kept for compatibility
- */
 export const adminRouter = Router();
 adminRouter.use(requireClient, rl.admin.ip, requireAuth, requireAdmin);
 

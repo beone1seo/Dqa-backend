@@ -8,20 +8,6 @@ import { ApiError } from '../utils/ApiError.js';
 import { getAuth } from './auth.middleware.js';
 import { getRequestId } from './request-context.middleware.js';
 
-/**
- * Admin-only routes (everything under /api/admin). Must run after `requireAuth`.
- *
- * 1. Access is read from the database on every request (never from the token): the account must
- *    be a verified administrator with an active membership. Revoking, deactivating or changing
- *    permissions takes effect on the very next request. Normal users get 403 ADMIN_REQUIRED and
- *    learn nothing about the admin resources.
- * 2. Authorization: the request must match a rule of the central policy (admin-policy.ts) whose
- *    permission the administrator holds. Unknown routes are reserved to owners. Delegated
- *    administrators get 403 ADMIN_PERMISSION_DENIED ("غير مصرح لك بالوصول").
- * 3. Audit: every change (any non-GET request) and every audited read (customer file downloads)
- *    is written to the append-only Logs when the response finishes, with its result, request id
- *    and the record's state before and after, when the route names one.
- */
 
 export const getAdminAccessOf = (res: Response): AdminAccess => res.locals.adminAccess as AdminAccess;
 

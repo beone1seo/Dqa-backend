@@ -1,10 +1,3 @@
-/**
- * Prerendered article pages when API_PUBLIC_URL is not set (as documented in .env.example: "the
- * origin of the last Dashboard request is used"), against a throwaway in-memory MongoDB and
- * temporary folders. In its own file because the configuration is read once per process.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

@@ -27,39 +27,6 @@ import {
   updateToolSchema,
 } from './calculator.validation.js';
 
-/**
- * "الآلة الحاسبة" (DQA_Dynamic_Client_System_v13.xlsx).
- *
- * Signed-in users only (website and mobile app; guests and signed-out visitors get 401 AUTH_REQUIRED):
- *   GET  /api/calculators                         main page: texts and visible pages (with tool titles)
- *   GET  /api/calculators/pages/:key              tax | advisor | references: the page's visible tools
- *   POST /api/calculators/tools/:key/calculate    { amount, option } (tax) | { answers } (advisor)
- *                                                 409 CALCULATOR_DISABLED, 404 hidden / unknown
- *
- * Dashboard ("إدارة الآلة الحاسبة", admins only, mounted at /api/admin/calculators):
- *   GET    /                                      everything: drafts, review notes, approval counts
- *   PUT    /settings                              main page texts, pending message
- *   PUT    /pages/reorder                         { orderedKeys }
- *   PATCH  /pages/:key                            title, description, icon, isVisible
- *   PUT    /pages/:key/tools/reorder              { orderedKeys }
- *   PATCH  /tools/:key                            title, description, icon, isVisible, isEnabled, texts
- *   PUT    /tools/:key/draft                      tax rules draft { config } (not used until published)
- *   DELETE /tools/:key/draft
- *   POST   /tools/:key/publish                    { confirm: true }
- *   PUT    /tools/:key/content                    reference tables / situation question { config }
- *   PUT    /tools/:key/questions                  advisor questions + options { questions, dryRun? }
- *   GET    /tools/:key/outcomes                   ?status=all|pending|approved|edited&page=&limit=
- *   PATCH  /tools/:key/outcomes/:id               { field: recommendation|documents, source: formula|custom, text? }
- *                                                 (custom only for a combination without a formula output)
- *   PUT    /tools/:key/outcomes/:id/fee           { fee } admin fee, shown instead of the formula fee
- *   DELETE /tools/:key/outcomes/:id/fee           back to the formula fee
- *   GET    /tools/:key/fee-changes                ?outcome=&page=&limit= fee audit trail
- *   POST   /tools/:key/outcomes/approve-all       { field|'all', source: formula, confirm: true }
- *
- * The visible formulas are the only authoritative source of the advisors' outputs; the hidden
- * table is kept in each combination as a historical reference and never shown or approved.
- *   POST   /tools/:key/restore                    { confirm: true } back to the workbook's values
- */
 export const calculatorsRouter = Router();
 
 type PageParams = { key: CalculatorPageKey };

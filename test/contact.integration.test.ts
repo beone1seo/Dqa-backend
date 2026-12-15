@@ -1,11 +1,3 @@
-/**
- * Contact system integration tests ("تواصل معانا"): contact details and social links, the contact
- * form (guests and customers), conversations and replies, isolation between customers, and the
- * admin / customer notifications with their deep links. Throwaway in-memory MongoDB; the real
- * backend/.env and database are never read; emails go to a temporary dev outbox.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

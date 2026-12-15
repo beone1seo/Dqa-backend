@@ -29,11 +29,6 @@ export function defaultErrorCode(statusCode: number): string {
   return DEFAULT_CODES[statusCode] ?? (statusCode >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST');
 }
 
-/**
- * Operational error with an HTTP status code.
- * Throw it anywhere in a request; the error middleware turns it into a response.
- * Messages are user-facing and therefore written in Arabic.
- */
 export class ApiError extends Error {
   readonly statusCode: number;
   readonly errors: FieldErrors | undefined;

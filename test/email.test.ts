@@ -1,11 +1,3 @@
-/**
- * OTP email: hosted logo (absolute HTTPS address, sized, decorative: empty alt over a navy tile), no attachment, the code
- * kept out of the subject and preview, and the public /email-assets route that serves the logo.
- *
- * Safe by design: no database, no SMTP, no email is sent; the real backend/.env is never read.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
@@ -31,6 +23,7 @@ const mongoose = (await import('mongoose')).default;
 const { createApp } = await import('../src/app.js');
 const { otpEmail } = await import('../src/services/email/email.templates.js');
 const { EMAIL_LOGO, emailAssetUrl } = await import('../src/services/email/email-assets.js');
+const { greetingName, senderOf, smtpPassword } = await import('../src/services/email/smtp-settings.js');
 
 const LOGO_URL = 'https://api.dqaaccounting.com/email-assets/dqa-logo-email-v1.png';
 let baseUrl = '';
@@ -80,6 +73,28 @@ describe('OTP email', () => {
     assert.equal(emailAssetUrl(EMAIL_LOGO.file, null), null);
     assert.equal(emailAssetUrl(EMAIL_LOGO.file, 'http://localhost:5000'), null);
     assert.equal(emailAssetUrl(EMAIL_LOGO.file, 'https://api.dqaaccounting.com'), LOGO_URL);
+  });
+});
+
+describe('Gmail SMTP settings', () => {
+  const gmail = { host: 'smtp.gmail.com', port: 587, secure: false, user: 'dqaa93804@gmail.com', pass: 'abcd efgh ijkl mnop' };
+
+  it('always sends from the Gmail account itself, under the display name "DQA" by default', () => {
+    assert.deepEqual(senderOf(gmail, 'DQA <dqaa93804@gmail.com>'), { name: 'DQA', address: 'dqaa93804@gmail.com' });
+    assert.deepEqual(senderOf(gmail, undefined), { name: 'DQA', address: 'dqaa93804@gmail.com' });
+    // Another address would be rewritten by Gmail / fail DMARC: the account is used, with the name kept.
+    assert.deepEqual(senderOf(gmail, '"دقة DQA" <no-reply@dqaaccounting.com>'), { name: 'دقة DQA', address: 'dqaa93804@gmail.com' });
+    assert.equal(senderOf({ ...gmail, host: 'smtp.example.com' }, 'DQA <no-reply@example.com>'), 'DQA <no-reply@example.com>');
+  });
+
+  it('accepts an App Password pasted with the spaces Google shows, for Gmail only', () => {
+    assert.equal(smtpPassword(gmail), 'abcdefghijklmnop');
+    assert.equal(smtpPassword({ ...gmail, host: 'smtp.example.com', pass: 'a b' }), 'a b');
+  });
+
+  it('greets the SMTP server with the public API host', () => {
+    assert.equal(greetingName('https://api.dqaaccounting.com'), 'api.dqaaccounting.com');
+    assert.equal(greetingName(null), undefined);
   });
 });
 

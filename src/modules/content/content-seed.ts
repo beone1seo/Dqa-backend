@@ -6,12 +6,6 @@ import { INITIAL_CONTENT } from './initial-content.js';
 
 const log = createLogger('content-seed');
 
-/**
- * Creates each system page (من نحن, سياسة الخصوصية, الشروط والأحكام) that does not exist yet, with
- * its initial content already published (the site never shows an empty page). A page that exists
- * is never touched: what admins edit or delete in the Dashboard stays that way across restarts.
- * Safe to run concurrently (upsert with $setOnInsert on the unique key).
- */
 export async function ensureContentPages(): Promise<string[]> {
   const created: string[] = [];
   for (const key of CONTENT_PAGE_KEYS) {
@@ -44,11 +38,6 @@ export async function ensureContentPages(): Promise<string[]> {
   return created;
 }
 
-/**
- * Pages stored before slugs were editable have no `slug` / `layout` / `order`: they get the address
- * they always had (slug = key: /about, /privacy, /terms), so no existing URL changes. Only missing
- * fields are written; values set from the Dashboard are never overwritten.
- */
 export async function migratePageAddresses(): Promise<number> {
   let changed = 0;
   for (const key of CONTENT_PAGE_KEYS) {

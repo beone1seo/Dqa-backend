@@ -8,12 +8,6 @@ import { pageLinkParams, serviceLinkParams } from './destination-links.js';
 import { isDuplicateKey } from './notification.publisher.js';
 import { env } from '../../config/env.js';
 
-/**
- * Admin notification campaigns (Dashboard "إدارة الإشعارات"). Saving creates or edits a draft and
- * never sends anything; only POST /:id/send (after the Dashboard's confirmation step) queues the
- * campaign for the background sender (campaign.worker.ts).
- * Recipients are addressed by email; internal user ids never leave the server.
- */
 
 const notFound = () => ApiError.notFound('الإشعار غير موجود', { code: 'CAMPAIGN_NOT_FOUND' });
 const oid = (value: string) => new Types.ObjectId(value);
@@ -242,12 +236,6 @@ export async function deleteCampaign(id: string): Promise<{ deleted: true }> {
   return { deleted: true };
 }
 
-/**
- * Queues a draft (or resumes a failed campaign) for sending. The confirmation must name the saved
- * platform and audience, so what the admin confirmed is what is sent. Sending twice never sends
- * twice: only a draft / failed campaign moves to "queued" (atomic), and recipients already
- * processed are skipped by the inbox's unique (user, eventKey) index.
- */
 export async function sendCampaign(id: string, input: SendCampaignInput, adminId: string): Promise<{ campaign: AdminCampaign; alreadySent: boolean }> {
   const current = await CampaignModel.findById(oid(id)).lean();
   if (!current) throw notFound();

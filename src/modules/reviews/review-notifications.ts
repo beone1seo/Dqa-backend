@@ -4,12 +4,6 @@ import type { Appointment } from '../requests/appointment.js';
 import { CONTACT_PREFERENCE_LABELS, type ContactPreference, type RequestSource } from './review.constants.js';
 import { dispatchNotification, dispatchToAdmins } from '../notifications/notification.publisher.js';
 
-/**
- * Review request notifications through the existing pipeline (inbox first, then push when the
- * user allows it). Called only AFTER the operation is stored; fire-and-forget, so a notification
- * or push failure never fails the business operation. `eventKey` makes each event idempotent
- * (unique per user in the notifications collection): a retried call never notifies twice.
- */
 
 interface RequestRef {
   _id: { toString(): string };

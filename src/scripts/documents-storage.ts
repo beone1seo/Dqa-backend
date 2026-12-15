@@ -1,25 +1,3 @@
-/**
- * Customer document storage maintenance (run by an operator on the server, with the same
- * environment as the API). It never deletes a file or a database record.
- *
- *   verify                     Checks that every document record has its file in DOCUMENTS_DIR
- *                              with the recorded size and SHA-256, and counts files that no
- *                              record points to. Exit code 1 when a file is missing or damaged.
- *   migrate --from <folder>    Copies every recorded file from an old folder (e.g. the previous
- *                              ./private-documents inside the app) into DOCUMENTS_DIR. Dry run
- *                              by default; add --apply to copy. Each copy is written under a
- *                              temporary name, flushed, re-hashed against the record and only
- *                              then renamed into place. Existing correct copies are skipped, a
- *                              differing file already at the destination is never overwritten,
- *                              and the old folder is left untouched (remove it manually only after
- *                              `verify` passes and a backup exists).
- *
- *   npm run documents:storage -- verify
- *   npm run documents:storage -- migrate --from /old/folder [--apply]
- *   node dist/scripts/documents-storage.js verify               (production, compiled)
- *
- * Output: counts and document ids only (no names, owners, contents or storage keys).
- */
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { constants, copyFile, mkdir, open, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';

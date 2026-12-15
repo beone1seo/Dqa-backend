@@ -1,13 +1,5 @@
 import { model, Schema, type InferSchemaType } from 'mongoose';
 
-/**
- * A login session (one per device/browser sign-in) = one refresh-token family.
- *
- * Rotation: every refresh replaces `tokenHash` with the hash of a new refresh token and keeps the
- * old hash in `previousTokenHashes`. Presenting an old (already rotated) token means it was stolen
- * or replayed, so the whole session is revoked (reuse detection).
- * Access tokens carry the session id and are rejected as soon as the session is revoked.
- */
 const sessionSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },

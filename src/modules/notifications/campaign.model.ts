@@ -1,10 +1,6 @@
 import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
 import { CAMPAIGN_DESTINATIONS } from './notification-destinations.js';
 
-/**
- * Text limits of a campaign (the inbox entry shares them). The Dashboard reads them from
- * GET /api/admin/notifications/config, so the form and the server always agree.
- */
 export const CAMPAIGN_LIMITS = {
   title: { min: 3, max: 120, recommended: 65 },
   body: { min: 3, max: 500, recommended: 180 },
@@ -17,13 +13,6 @@ export type CampaignPlatform = (typeof CAMPAIGN_PLATFORMS)[number];
 export const CAMPAIGN_AUDIENCES = ['all', 'user'] as const;
 export type CampaignAudienceType = (typeof CAMPAIGN_AUDIENCES)[number];
 
-/**
- * draft     saved, editable, nothing sent;
- * queued    "إرسال الإشعار" confirmed, waiting for the background sender;
- * sending   recipients being processed in batches (resumable: `progress.cursor`);
- * sent      every recipient processed;
- * failed    stopped by an error (sending again resumes; recipients already done are skipped).
- */
 export const CAMPAIGN_STATUSES = ['draft', 'queued', 'sending', 'sent', 'failed'] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 
@@ -45,12 +34,6 @@ const channelTallySchema = new Schema(
   { _id: false, strict: 'throw' },
 );
 
-/**
- * An admin notification campaign. The recipients' inbox entries are ordinary notifications
- * (type "campaign", eventKey "campaign:<id>"), so a retried or resumed send can never create a
- * second entry for the same user. Statistics are aggregated counters: push results are
- * "accepted" by the push services or "failed"; the services do not confirm display.
- */
 const campaignSchema = new Schema(
   {
     title: { type: String, required: true, maxlength: CAMPAIGN_LIMITS.title.max },

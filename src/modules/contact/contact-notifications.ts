@@ -3,11 +3,6 @@ import type { Appointment } from '../requests/appointment.js';
 import { notificationTarget, type ResolvedDestination } from '../requests/reply-destination.js';
 import { CONTACT_TOPIC_LABELS, type ContactTopic } from './contact.constants.js';
 
-/**
- * Contact notifications through the existing pipeline (inbox, realtime, push). Called only after
- * the message is stored; fire-and-forget. `eventKey` is the stored message's id, so an event is
- * never notified twice.
- */
 
 interface ConversationRef {
   _id: { toString(): string };

@@ -35,9 +35,6 @@ import {
 } from './otp.service.js';
 import { createSession, revokeAllSessions, verifyAccessToken, type SessionTokens } from './token.service.js';
 
-// ---------------------------------------------------------------------------
-// Policy
-// ---------------------------------------------------------------------------
 const BCRYPT_ROUNDS = 12;
 const MAX_FAILED_LOGINS = 5;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
@@ -63,19 +60,11 @@ export interface AuthSession {
 export interface VerificationTicket {
   email: string;
   maskedEmail: string;
-  /**
-   * Opaque token binding the pending registration to the client that created it. The OTP alone is
-   * not enough to activate an account: whoever verifies must also hold this ticket, which stops
-   * someone from pre-registering another person's email with a password they know.
-   */
   verificationToken: string;
   expiresInSeconds: number;
   resendAvailableInSeconds: number;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 const MESSAGES = {
   emailTaken: 'هذا البريد الإلكتروني مسجل بالفعل',
   phoneTaken: 'هذا الرقم مسجل بالفعل',
@@ -164,11 +153,6 @@ async function newVerificationTicket(user: UserDocument): Promise<string> {
   return token;
 }
 
-/**
- * Makes `phone` available to the account `userId` (profile update), with the registration rules: a
- * number held by another account is refused, unless that account is an abandoned, never verified
- * registration, which is released.
- */
 export async function claimPhone(phone: string, userId: Types.ObjectId): Promise<void> {
   const holder = await UserModel.findOne({ phone, _id: { $ne: userId } });
   if (!holder) return;
@@ -177,9 +161,6 @@ export async function claimPhone(phone: string, userId: Types.ObjectId): Promise
   await UserModel.deleteOne({ _id: holder._id, isEmailVerified: false });
 }
 
-// ---------------------------------------------------------------------------
-// Registration + email verification
-// ---------------------------------------------------------------------------
 export async function register(input: RegisterInput): Promise<VerificationTicket> {
   assertEmailConfigured();
   const now = Date.now();
@@ -297,9 +278,6 @@ export async function verificationStatus(verificationToken: string) {
   return { email: user.email, maskedEmail: maskEmail(user.email), isEmailVerified: user.isEmailVerified, ...timers };
 }
 
-// ---------------------------------------------------------------------------
-// Login
-// ---------------------------------------------------------------------------
 export type LoginResult = { kind: 'session'; session: AuthSession } | { kind: 'unverified'; ticket: VerificationTicket & { emailSent: boolean } };
 
 export async function login(input: LoginInput, ctx: RequestContext): Promise<LoginResult> {
@@ -365,19 +343,12 @@ export async function getCurrentUser(userId: string): Promise<PublicUser> {
   return toPublicUser(user);
 }
 
-// ---------------------------------------------------------------------------
-// Password recovery (separate purpose and flow from registration verification)
-// ---------------------------------------------------------------------------
 export interface RecoveryAck {
   maskedEmail: string;
   expiresInSeconds: number;
   resendAvailableInSeconds: number;
 }
 
-/**
- * Starts (or restarts) password recovery. The response is identical whether or not the email is
- * registered, so the endpoint cannot be used to discover accounts.
- */
 export async function requestPasswordReset(email: string): Promise<RecoveryAck> {
   assertEmailConfigured();
   const ack: RecoveryAck = {
@@ -420,10 +391,6 @@ export async function verifyPasswordResetOtp(input: EmailOtpInput): Promise<{ re
   return { resetToken, expiresInSeconds: RESET_GRANT_TTL_SECONDS };
 }
 
-/**
- * Sets the new password. Atomic (transaction): the grant is consumed, the password replaced,
- * pending reset codes invalidated and every session revoked, or nothing happens.
- */
 export async function resetPassword(input: ResetPasswordInput): Promise<void> {
   const passwordHash = await hashPassword(input.newPassword);
   let reset: { user: Types.ObjectId; grantId: Types.ObjectId; at: Date } | null = null;
@@ -455,9 +422,6 @@ export async function resetPassword(input: ResetPasswordInput): Promise<void> {
   if (done) dispatchNotification({ userId: done.user, type: 'password_reset', eventKey: `password_reset:${done.grantId.toString()}`, at: done.at });
 }
 
-// ---------------------------------------------------------------------------
-// Change password (authenticated). Used by the future Change Password screen.
-// ---------------------------------------------------------------------------
 export async function changePassword(
   userId: string,
   currentSessionId: string,

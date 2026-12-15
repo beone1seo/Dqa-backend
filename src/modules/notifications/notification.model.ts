@@ -52,19 +52,6 @@ const destinationSchema = new Schema(
   { _id: false, strict: 'throw' },
 );
 
-/**
- * One entry of a user's in-app notification inbox (the website and the mobile app).
- *
- *  - Always stored, whatever the push permission / preference: push is only an extra channel.
- *  - `eventKey` identifies the event that produced it (e.g. "login:<sessionId>", "campaign:<id>");
- *    the unique (user, eventKey) index makes processing idempotent, so a retried or replayed event
- *    never creates a second notification.
- *  - `platforms`: inboxes it appears in. Missing (every account notification) = both the website
- *    and the app; admin campaigns may target one platform only.
- *  - `destination` is a stable, allow-listed screen identifier; `appDestination` optionally
- *    overrides it for the mobile app (campaigns with a separate app deep link).
- *  - Never contains passwords, OTPs, reset tokens, device identifiers or other secrets.
- */
 const notificationSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -122,10 +109,6 @@ notificationSchema.index({ campaign: 1 }, { sparse: true, name: 'by_campaign' })
 export type Notification = InferSchemaType<typeof notificationSchema> & { _id: Types.ObjectId; createdAt: Date; updatedAt: Date };
 export const NotificationModel = model('Notification', notificationSchema);
 
-/**
- * Notifications shown in the inbox of a platform: those without `platforms` (both) and those
- * that list it. (`$in` with null also matches documents where the field is missing.)
- */
 export const visibleOn = (platform: InboxPlatform) => ({ platforms: { $in: [platform, null] } });
 
 /** The only notification representation sent to clients. */

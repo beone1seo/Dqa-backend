@@ -8,11 +8,6 @@ import type { ListUsersQuery } from './admin.validation.js';
 /** MongoDB filter document (kept loose: built only from validated, allow-listed query values). */
 type Filter = Record<string, unknown>;
 
-/**
- * Users management (Admin Dashboard). Read-only and readable: no internal ids, password hashes,
- * tokens, verification hashes or lockout counters ever leave the server. A user is addressed by
- * their (unique) email address.
- */
 
 export type AccountStatus = 'active' | 'pending' | 'locked';
 
@@ -130,10 +125,6 @@ function arabicPattern(word: string): string {
     .replace(/[هة]/g, '[هة]');
 }
 
-/**
- * Search by name (every word matches one of the three name parts, Arabic-insensitive), email or
- * phone. Null when the search is empty. Shared with the documents management page.
- */
 export function userSearchFilter(rawSearch: string | undefined): Filter | null {
   const search = toAsciiDigits(rawSearch ?? '').trim().replace(/\s+/g, ' ');
   if (!search) return null;

@@ -1,16 +1,6 @@
 import { Types } from 'mongoose';
 import { PRICING_SETTINGS_KEY, PricingSectionModel, PricingSettingsModel, type PricingSection } from './pricing.model.js';
 
-/**
- * "السعر الاسترشادي": the one place that turns a reference to an "أسعارنا" item into a price a
- * customer may see. Sub-services and questionnaire results only store the item's id; amount,
- * currency, period and label are always read from the price list at request time, so a change in
- * "إدارة الأسعار" applies everywhere at once and a price is never duplicated.
- *
- * A price is shown only when it is real: the item exists, it and its section are active, its
- * amount is above zero and its label is not empty. Otherwise the reference resolves to nothing
- * (never to a zero, a placeholder or a stale value). Internal ids are never part of the result.
- */
 export interface IndicativePrice {
   amount: number;
   currency: string;

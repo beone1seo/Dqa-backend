@@ -1,10 +1,3 @@
-/**
- * "السعر الاسترشادي" (sub-services and questionnaire final step) and "إدارة المسؤولين
- * والصلاحيات" (invitations, permissions, owner protection, Logs), against a throwaway in-memory
- * MongoDB (the real database is never touched).
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

@@ -1,10 +1,3 @@
-/**
- * "أسعارنا" (public + "إدارة الأسعار"), the public page list, and the server-side 301 rules of old
- * addresses (generated .htaccess block, synchronization into the website's .htaccess), against a
- * throwaway in-memory MongoDB (the real database is never touched).
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

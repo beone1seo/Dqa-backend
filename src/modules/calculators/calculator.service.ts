@@ -132,10 +132,6 @@ const publicTool = (tool: CalculatorTool) => ({
 
 const publicPage = (page: CalculatorPage) => ({ key: page.key, title: page.title, description: page.description ?? '', icon: page.icon });
 
-/**
- * GET /api/calculators: the main page ("الآلة الحاسبة") with its visible pages, in the Dashboard
- * order. A page without any visible tool is left out.
- */
 export async function getPublicIndex() {
   const [settings, pages, tools] = await Promise.all([getSettings(), sortedPages(), sortedTools({ isVisible: true })]);
   return {
@@ -178,12 +174,6 @@ const requireAmount = (input: CalculateInput) => {
 };
 const unknownOption = () => ApiError.validation({ option: 'اختر خياراً من القائمة' });
 
-/**
- * POST /api/calculators/tools/:key/calculate. Tax calculators: { amount, option? } -> the result of
- * the published rules. Advisors: { answers: { questionId: optionId } } -> recommendation, fee and
- * documents; an output without an approved value comes back as pending with the pending message,
- * never with an unapproved workbook value.
- */
 export async function calculate(key: string, input: CalculateInput) {
   const tool = await usableTool(key);
   const config = tool.config as Record<string, unknown>;
@@ -428,11 +418,6 @@ const emptyOutcome = (toolKey: string, answers: Record<string, string>) => {
   return { tool: toolKey, key: combinationKey(answers), answers, tableRow: 0, recommendation: { ...field }, fee: { ...field }, documents: { ...field } };
 };
 
-/**
- * Questions and answer options of an advisor. The combinations follow: unchanged ones keep their
- * values and approvals, new ones start empty and pending (an admin writes their outputs), removed
- * ones are deleted. `dryRun` only reports these counts.
- */
 export async function saveQuestions(key: string, input: AdvisorQuestionsInput, adminId: string) {
   const tool = await findTool(key);
   if (tool.kind !== 'advisor') throw notAdvisor();
@@ -551,11 +536,6 @@ export async function listOutcomes(key: string, query: OutcomesQuery) {
   };
 }
 
-/**
- * Approves the recommendation or documents of one combination with the visible formulas' output.
- * A written text is accepted only when the combination has no formula output (added in the
- * Dashboard): the formulas are the only authoritative source and the hidden table is never used.
- */
 export async function approveOutcome(key: string, id: string, input: ApproveOutcomeInput, adminId: string) {
   const tool = (await CalculatorToolModel.findOne(byKey(key)).lean()) as CalculatorTool | null;
   if (!tool) throw toolNotFound();
@@ -609,11 +589,6 @@ function feeChangeDoc({ outcome, questions, action, newValue, adminId }: FeeChan
   };
 }
 
-/**
- * Saves a fee edited in the Dashboard: shown to visitors instead of the formula fee, which is kept
- * unchanged (restoreFee goes back to it). The recommendation and documents are not affected. Saving
- * the formula fee itself is the same as restoring it. Every change is written to the audit trail.
- */
 export async function setFeeOverride(key: string, id: string, input: FeeOverrideInput, adminId: string) {
   const { doc, questions } = await advisorOutcome(key, id);
   const outcome = doc.toObject() as unknown as CalculatorOutcome;
@@ -681,10 +656,6 @@ export async function listFeeChanges(key: string, query: FeeChangesQuery) {
   };
 }
 
-/**
- * Approves every still-pending output of an advisor (one field or all three) with one workbook
- * source. Outputs already approved, and outputs that source has no value for, are left as they are.
- */
 export async function bulkApprove(key: string, input: BulkApproveInput, adminId: string) {
   const tool = (await CalculatorToolModel.findOne(byKey(key), { kind: 1 }).lean()) as CalculatorTool | null;
   if (!tool) throw toolNotFound();
@@ -712,11 +683,6 @@ export async function bulkApprove(key: string, input: BulkApproveInput, adminId:
   return { approved, summary: (await outcomeSummaries()).get(key) ?? null };
 }
 
-/**
- * Back to the workbook's original values. Tax rules come back as a draft (published separately);
- * labels, reference tables and the situation question are restored directly; an advisor gets its
- * workbook questions and combinations again (formula outputs), fee overrides dropped and audited.
- */
 export async function restoreTool(key: string, adminId: string) {
   const seed = seedTool(key);
   if (!seed) throw ApiError.notFound('لا توجد قيم أصلية لهذا العنصر', { code: 'CALCULATOR_NO_ORIGINAL' });

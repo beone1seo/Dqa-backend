@@ -38,9 +38,6 @@ export const removeSubscriptionSchema = z.strictObject({
 export type RegisterSubscriptionInput = z.infer<typeof registerSubscriptionSchema>;
 export type RemoveSubscriptionInput = z.infer<typeof removeSubscriptionSchema>;
 
-// ---------------------------------------------------------------------------
-// Inbox and preferences (signed-in users)
-// ---------------------------------------------------------------------------
 export const OBJECT_ID_PATTERN = /^[a-f0-9]{24}$/i;
 
 export const notificationIdParamsSchema = z.strictObject({

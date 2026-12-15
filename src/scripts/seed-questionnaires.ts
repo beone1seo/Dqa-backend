@@ -1,13 +1,3 @@
-/**
- * Imports the reference questionnaires, the sub-services they need and the new price sections.
- *
- * A production server does this by itself at start-up; this script is the manual trigger of the
- * same idempotent logic (modules/questionnaires/seed/flows-seed.ts): nothing an admin wrote is
- * changed, and an item is never imported twice.
- *
- *   npm run seed:questionnaires                  (development, TypeScript)
- *   node dist/scripts/seed-questionnaires.js     (production, compiled)
- */
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { importReferenceContent } from '../modules/questionnaires/seed/flows-seed.js';
 

@@ -28,28 +28,6 @@ export interface AccountDeletionResult {
   retainedRequests: number;
 }
 
-/**
- * Deletes the signed-in customer's own account (POST /api/auth/delete-account). Only ever called
- * with the id of the authenticated session's user, so one account can never delete another.
- *
- * Order (every step is idempotent, so a failed run is completed by running it again):
- *  1. Every session is revoked first: from this moment no token of the account works (requireAuth
- *     checks the session on each call, the refresh token is refused) and open notification streams
- *     are closed. Login codes and password-reset grants are removed.
- *  2. Push subscriptions (browser and phone): nothing is pushed to the account's devices any more.
- *  3. Service requests (طلباتي):
- *     - a request that reached a price quotation is the office's business record (quotation,
- *       decision, status history, office files) and is kept, anonymized: the customer's name, phone,
- *       address, company and free text are removed, the conversation is deleted, and the documents
- *       the customer attached are marked removed without their names;
- *     - every other request is deleted with its messages, office files (and stored files) and history.
- *  4. Personal documents (مستنداتي) and their stored files.
- *  5. Contact messages / conversations (تواصل معانا) and the notification inbox.
- *  6. The sessions themselves, then the user record (last, so a failed run can be repeated by
- *     signing in again; email and phone become free for a new registration).
- *
- * Admin accounts are not deleted here (they are created and removed by the server's setup script).
- */
 export async function deleteOwnAccount(userId: string): Promise<AccountDeletionResult> {
   const id = new Types.ObjectId(userId);
   const user = await UserModel.findById(id, { role: 1 }).lean();

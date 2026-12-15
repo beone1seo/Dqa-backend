@@ -2,10 +2,6 @@ import { z } from 'zod';
 import { OBJECT_ID_PATTERN } from '../notifications/notifications.validation.js';
 import { DOCUMENT_CATEGORIES, DOCUMENT_NAME_MAX, DOCUMENT_NOTES_MAX, DOCUMENT_TYPES } from './document.model.js';
 
-/**
- * Request schemas of the document endpoints. Every schema is strict (allow-listed fields only):
- * there is no owner / user id field anywhere, ownership always comes from the verified session.
- */
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f‪-‮⁦-⁩]/;
 

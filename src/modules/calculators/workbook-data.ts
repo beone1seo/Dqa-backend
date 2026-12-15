@@ -1,21 +1,4 @@
 /* eslint-disable */
-/**
- * GENERATED from DQA_Dynamic_Client_System_v13.xlsx (read-only extraction). Do not edit by hand:
- * these are the workbook's original values, used to seed the calculators once and by "استعادة قيم
- * الملف الأصلي" in the Dashboard. Strings are kept exactly as in the workbook (including its
- * spelling, e.g. "مقاوالت").
- *
- * Advisors: for every combination of answers, `formula` holds the outputs of the sheet's visible IF
- * formulas and `table` the outputs of the hidden lookup table (sheet قاعدة_البيانات, columns R:U,
- * row `tableRow`), as indexes into WORKBOOK_TEXTS ([recommendation, fee, documents]). The two
- * sources disagree in many combinations; neither is treated as authoritative here.
- *
- * advisor-setup: 96 combinations, 29/288 outputs agree
- * advisor-obligations: 20 combinations, 28/60 outputs agree
- * advisor-statements: 12 combinations, 9/36 outputs agree
- * advisor-audits: 12 combinations, 12/36 outputs agree
- * advisor-insurance: 20 combinations, 14/60 outputs agree
- */
 
 export const WORKBOOK_FILE = 'DQA_Dynamic_Client_System_v13.xlsx';
 

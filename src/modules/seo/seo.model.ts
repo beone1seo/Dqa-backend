@@ -19,15 +19,6 @@ export const SEO_LIMITS = {
   contentBody: 5000,
 } as const;
 
-/**
- * SEO settings of one website page, managed from the Dashboard ("إدارة SEO").
- *
- *  - `key` is a stable page identifier ("home", "services", "service-detail", or a custom page);
- *    `path` is the website route pattern it applies to ("/", "/services", "/services/*").
- *    The website keeps the list of its built-in pages with default metadata; a page without a
- *    record here uses those defaults. New pages need no backend change: they are added by key.
- *  - Empty strings mean "use the default".
- */
 const seoPageSchema = new Schema(
   {
     key: { type: String, required: true, maxlength: 60 },

@@ -5,15 +5,6 @@ import { AdminAuditLogModel, AdminMembershipModel, type AuditResult } from './ad
 
 const log = createLogger('audit');
 
-/**
- * Append-only audit trail of the Dashboard ("Logs"). Entries are only ever inserted: no update or
- * delete function exists, and the Logs API is read-only.
- *
- * Safety: values pass through `redact` before they are stored. Secrets (passwords, tokens, OTPs,
- * hashes, keys, cookies) are replaced by "[REDACTED]", long texts are cut, deep or large values
- * are summarized, so an entry never holds a credential nor an unbounded document. Customer data
- * is minimized by the callers (sensitive routes keep only the names of the changed fields).
- */
 
 const SECRET_KEY = /pass(word)?|token|secret|otp|hash|cookie|authorization|apikey|api_key|private|credential|session|signature|refresh/i;
 const MAX_STRING = 500;
@@ -108,10 +99,6 @@ export async function recordAudit(entry: AuditEntry): Promise<void> {
   }
 }
 
-/**
- * Sign-in / sign-out of an administrator (accounts with a membership that is not removed).
- * Customers' sessions are never written to the Logs.
- */
 export async function recordAdminSessionEvent(userId: string, action: 'auth.login' | 'auth.logout', meta: { requestId: string; path: string; platform: string }): Promise<void> {
   try {
     const membership = await AdminMembershipModel.exists({ user: userId, status: { $ne: 'removed' } });

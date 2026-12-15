@@ -28,10 +28,6 @@ const verifyEmailSchema = z.strictObject({
     .refine((v) => OTP_PATTERN.test(v), 'رمز التحقق يجب أن يتكون من 6 أرقام'),
 });
 
-/**
- * /api/auth. Order per route: rate limit by IP -> validate (strict schema) -> rate limit by
- * account (uses the normalized email/identifier) -> handler.
- */
 export const authRouter = Router();
 authRouter.use(requireClient, requireJson);
 

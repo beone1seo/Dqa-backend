@@ -5,20 +5,6 @@ import { DEFAULT_SERVICE_ICON, SERVICE_ICONS } from './service-icons.js';
 export const SERVICE_VISUAL_TYPES = ['icon', 'image'] as const;
 export type ServiceVisualType = (typeof SERVICE_VISUAL_TYPES)[number];
 
-/**
- * One node of the DQA service catalogue. Main services and sub-services share this collection:
- * a main service has `parent: null`, a sub-service points at its parent (any depth).
- *
- *  - `ancestors` is the ordered list of parent ids from the root down to the direct parent
- *    (materialized path). It makes "the whole subtree of X" a single indexed query
- *    (`{ ancestors: X }`), which deletion, deactivation and moves rely on.
- *  - `slug` is the URL-safe public identifier used by the website and app routes
- *    (/services/<slug>/<child-slug>/...). Unique across the catalogue. Admins may change it (after a
- *    confirmation); the old address keeps working through the redirect table (modules/slugs).
- *    Internal links (notifications, health check, review requests) use the id, never the slug.
- *  - `order` sorts siblings (ascending).
- *  - An inactive node hides itself and its whole subtree from the public API.
- */
 const serviceSchema = new Schema(
   {
     slug: { type: String, required: true, trim: true, lowercase: true, maxlength: 80, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
@@ -69,12 +55,6 @@ const serviceSchema = new Schema(
     isActive: { type: Boolean, required: true, default: true },
     /** Main services only: shown as a card in the Home "خدماتنا" section. */
     showOnHome: { type: Boolean, required: true, default: true },
-    /**
-     * Sub-services only: optional "السعر الاسترشادي". `item` references an item of "أسعارنا"
-     * (pricing_sections.items._id), the single source of the amount, currency and description; it
-     * is shown only while enabled and while that item and its section are active and its amount is
-     * above zero (pricing/indicative-price.ts). Absent on older documents = not shown.
-     */
     indicativePrice: {
       type: new Schema(
         {

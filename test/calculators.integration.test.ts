@@ -1,9 +1,3 @@
-/**
- * "الآلة الحاسبة" (DQA_Dynamic_Client_System_v13.xlsx): the public calculators and advisor, and
- * "إدارة الآلة الحاسبة", against a throwaway in-memory MongoDB (the real database is never touched).
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

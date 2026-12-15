@@ -10,10 +10,6 @@ const load = async () => (await ContactSettingsModel.findOne({ key: CONTACT_SETT
 
 type Channel = { _id: { toString(): string }; label?: string | null; value: string; isVisible?: boolean | null };
 
-/**
- * GET /api/contact (website and app): visible channels and links only, in the Dashboard order, with
- * the ready-to-open `href` of each, plus the subjects of the contact form.
- */
 export async function getPublicContact() {
   const doc = await load();
   const visible = (list: unknown, href: (value: string) => string) =>

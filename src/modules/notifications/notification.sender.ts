@@ -6,25 +6,9 @@ import { PushSubscriptionModel, type PushChannel } from './push-subscription.mod
 
 const log = createLogger('push');
 
-/**
- * Push delivery of inbox notifications (account events: notification.publisher.ts; admin
- * campaigns: campaign.worker.ts).
- *
- *  - Web: Web Push protocol with VAPID (web-push), payload encrypted per subscription.
- *  - Mobile: Expo push service (https://exp.host), which relays to FCM / APNs.
- * Dead destinations reported by the push services are deleted. Payloads and tokens are never logged.
- *
- * Results are "accepted" (the push service took the message) or "failed": neither service tells
- * the server whether the notification was actually displayed on the device.
- */
 export interface PushMessage {
   title: string;
   body: string;
-  /**
-   * Tap target: the inbox notification and its destination identifier. Each client maps the
-   * identifier to its own route (the website service worker opens /notifications?open=<id>, the
-   * app its Expo Router screen); the inbox entry then opens the notification's destination.
-   */
   data?: { notificationId: string; destination: string | null };
 }
 
@@ -90,12 +74,6 @@ async function deliverWeb(items: { target: PushTarget; message: PushMessage }[])
 
 type ExpoTicket = { status: 'ok' | 'error'; details?: { error?: string } };
 
-/**
- * Arabic text of a system notification, laid out right-to-left on every phone: Android takes a
- * line's direction from its first strong letter, so a title starting with Latin text ("DQA ...") or a
- * link would otherwise be laid out left-to-right. An invisible RIGHT-TO-LEFT MARK fixes the direction;
- * a text without Arabic, or already marked, is left as it is.
- */
 export function rtlText(text: string): string {
   return /[\u0600-\u06FF]/.test(text) && !text.startsWith('\u200F') ? `\u200F${text}` : text;
 }
@@ -142,10 +120,6 @@ async function deliverExpo(items: { target: PushTarget; message: PushMessage }[]
   return outcomes;
 }
 
-/**
- * Sends each message to its destination (browser subscription or Expo token) and returns one
- * outcome per item, in order.
- */
 export async function deliverMessages(items: { target: PushTarget; message: PushMessage }[]): Promise<PushOutcome[]> {
   const web: number[] = [];
   const expo: number[] = [];

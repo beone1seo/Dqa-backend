@@ -1,12 +1,3 @@
-/**
- * Public URL segments that belong to fixed routes of the website or the mobile app. A content page
- * lives at the top level of the site (/<slug>) and a service under /services/<slug>/..., so a slug
- * equal to one of these words would be hidden by (or would hide) a fixed route. They are refused
- * with a clear message instead.
- *
- * Kept in one place for the backend: the Dashboard asks GET /api/admin/slugs/check, so neither
- * client keeps its own copy.
- */
 
 /** First path segment of fixed routes (website React Router + Expo Router + backend paths). */
 export const RESERVED_PAGE_SLUGS: ReadonlySet<string> = new Set([

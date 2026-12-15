@@ -1,10 +1,5 @@
 import { model, Schema, type InferSchemaType } from 'mongoose';
 
-/**
- * Short-lived, single-use authorization to set a new password, issued only after a password-reset
- * OTP was verified. It is an opaque random token (only its hash is stored), not a JWT, so it can
- * never be used as an access token for anything else.
- */
 const passwordResetGrantSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },

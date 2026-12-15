@@ -25,10 +25,6 @@ const requiredText = (max: number, message: string) => text(max).refine((value) 
 
 export { SLUG_PATTERN } from '../slugs/reserved-routes.js';
 
-/**
- * URL slug ('' allowed: keeps / generates one). `reserved`: words of fixed routes at the same level
- * (under /services for a service, the site root for a content page).
- */
 export const slugSchema = (reserved: ReadonlySet<string>) =>
   z
     .string({ error: 'قيمة غير صالحة' })
@@ -109,10 +105,6 @@ export const updateServiceSchema = z
   .strictObject({
     ...serviceFields,
     title: requiredText(160, 'اسم الخدمة مطلوب').optional(),
-    /**
-     * Required (true) when `slug` changes an existing slug: the admin confirmed that the address
-     * changes (the old one keeps redirecting). Without it: 409 SLUG_CHANGE_CONFIRMATION_REQUIRED.
-     */
     confirmSlugChange: z.boolean({ error: 'قيمة غير صالحة' }).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, 'لا توجد بيانات لتحديثها');

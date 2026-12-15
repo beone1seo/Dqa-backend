@@ -6,12 +6,6 @@ import { ReviewRequestModel } from '../reviews/review-request.model.js';
 import { appointmentView, type Appointment } from './appointment.js';
 import type { MyRequestsQuery } from './my-requests.routes.js';
 
-/**
- * "طلباتي": everything the signed-in customer sent to DQA in one list: service requests from the
- * questionnaires, document review requests and contact form messages. It only reads the existing
- * records (each keeps its own detail endpoint); both sides are matched by owner first, so another
- * customer's record can never appear.
- */
 
 interface Row {
   _id: Types.ObjectId;

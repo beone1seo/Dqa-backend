@@ -16,10 +16,6 @@ export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-/**
- * Keyed hash for low-entropy secrets such as 6-digit OTPs. A plain hash of a 6-digit code could
- * be reversed offline in milliseconds; the server-side secret (OTP_HASH_SECRET) prevents that.
- */
 export function hmacSecret(...parts: string[]): string {
   return createHmac('sha256', env.auth.otpHashSecret).update(parts.join(':')).digest('hex');
 }

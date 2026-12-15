@@ -1,16 +1,8 @@
 import { model, Schema, type InferSchemaType } from 'mongoose';
 
-/**
- * Separate purposes keep the flows isolated: a registration code can never be used to reset a
- * password and vice versa (the purpose is part of every lookup and of the hashed value).
- */
 export const OTP_PURPOSES = ['email_verification', 'password_reset'] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 
-/**
- * One active one-time code per (user, purpose). Issuing a new code overwrites the previous one,
- * which invalidates it. Only an HMAC of the code is stored.
- */
 const otpSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },

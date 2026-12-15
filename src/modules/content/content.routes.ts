@@ -27,18 +27,6 @@ const keyOf = (res: Response) => (res.locals.params as { key: ContentPageKey }).
 
 // ================================================================ public
 
-/**
- * Published content pages, the single source of the website and the mobile app:
- *
- *   GET /api/pages                  every published page (key, slug, path, title, layout, menu flag)
- *   GET /api/pages/legal/versions   versions of the legal documents in force (registration), and
- *                                   each document's title and address (consent links)
- *   GET /api/pages/by-slug/:slug    the published page at an address (website routes)
- *   GET /api/pages/:key             the published page by its stable key (about, privacy, terms, page-...)
- *
- * Open to everyone (guests included). Revalidated on every use (no-cache + ETag), so what the
- * Dashboard publishes appears on the next load of the page / screen.
- */
 export const pagesRouter = Router();
 
 /**
@@ -119,18 +107,6 @@ pagesRouter.get(
 
 // ================================================================ Dashboard
 
-/**
- * Dashboard "إدارة الصفحات" (mounted under /api/admin, behind requireAuth + requireAdmin):
- *
- *   GET  /api/admin/pages                 the pages, their publication state and the editor config
- *   GET  /api/admin/pages/:key            draft + published content
- *   PUT  /api/admin/pages/:key/draft      save the draft: add / edit / delete / reorder sections and blocks
- *   POST /api/admin/pages/:key/publish    publish the draft (legal pages: optionally as a new version)
- *   POST /api/admin/pages/:key/discard    drop unpublished changes
- *
- * Images use the Dashboard upload (POST /api/admin/uploads/image). SEO of each page uses the SEO
- * settings (PUT /api/admin/seo/pages/:key with the same key).
- */
 export const adminPagesRouter = Router();
 const byKey = validateParams(contentPageParamsSchema);
 const adminId = (res: Response) => getAuth(res).userId;

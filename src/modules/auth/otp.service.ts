@@ -36,10 +36,6 @@ export class OtpThrottledError extends ApiError {
   }
 }
 
-/**
- * Generates a new code for (user, purpose), replacing (and thereby invalidating) the previous one.
- * Enforces the resend cooldown and the hourly send cap.
- */
 export async function issueOtp(userId: Types.ObjectId, purpose: OtpPurpose): Promise<IssuedOtp> {
   const now = Date.now();
   const existing = await OtpModel.findOne({ user: userId, purpose }).lean();
@@ -94,10 +90,6 @@ export type OtpCheck =
   | { ok: false; reason: 'missing' | 'expired' | 'used' | 'locked' }
   | { ok: false; reason: 'invalid'; remainingAttempts: number };
 
-/**
- * Verifies and consumes a code. Single use and race-safe: the code is consumed with an atomic
- * conditional update, so two concurrent requests cannot both succeed.
- */
 export async function verifyOtp(userId: Types.ObjectId, purpose: OtpPurpose, code: string): Promise<OtpCheck> {
   const now = new Date();
   const otp = await OtpModel.findOne({ user: userId, purpose });

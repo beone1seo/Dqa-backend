@@ -12,11 +12,6 @@ import {
   toAsciiDigits,
 } from './auth.rules.js';
 
-/**
- * Request schemas for the auth endpoints. Every schema is a strict object: unknown fields are
- * rejected (no mass assignment) and every value must be a plain string (no objects, so no
- * MongoDB operator injection). Values are normalized here, so services only see clean data.
- */
 const text = (requiredMessage: string, max = 256) =>
   z
     .string({ error: (issue) => (issue.input === undefined ? requiredMessage : 'قيمة غير صالحة') })
@@ -83,14 +78,6 @@ const consentShape = z.strictObject({
   privacyVersion: z.string().max(16),
 });
 
-/**
- * Explicit acceptance of the Terms of Use and Privacy Policy, e.g.
- * `{ accepted: true, termsVersion: '1.0', privacyVersion: '1.0' }`.
- * Missing, malformed or `accepted !== true` -> "required". Whether the versions are the ones in
- * force (published from the Dashboard) is checked by the register service, which reads them from
- * the database: anything else -> "outdated". Errors are reported on the single field
- * `legalConsent`. Only the versions are kept: the acceptance time is set by the server.
- */
 const legalConsentField = z.unknown().transform((value, ctx): LegalConsentVersions => {
   const parsed = consentShape.safeParse(value);
   if (!parsed.success) {

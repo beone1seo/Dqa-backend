@@ -4,27 +4,15 @@ import { appointmentFields } from '../requests/appointment.js';
 import { destinationFields } from '../requests/reply-destination.js';
 import { OFFER_CURRENCIES, OFFER_STATUSES, REVIEW_EVENT_TYPES, REVIEW_FILE_KINDS, REVIEW_MESSAGE_MAX, REVIEW_STATUSES } from './review.constants.js';
 
-/**
- * Records attached to a review request. Each carries `owner` (the request's customer, immutable)
- * besides `request`, so customer queries are always scoped by owner as well (defence in depth).
- */
 
 // ---------------------------------------------------------------- messages and internal notes
 
-/**
- * Conversation of a request. `visibility: 'internal'` = admin-only note: customer queries always
- * filter on `visibility: 'customer'` and the customer serializer has no field for internal notes.
- */
 const messageSchema = new Schema(
   {
     request: { type: Schema.Types.ObjectId, ref: 'ReviewRequest', required: true, immutable: true },
     owner: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
     authorRole: { type: String, enum: ['customer', 'admin'], required: true, immutable: true },
     author: { type: Schema.Types.ObjectId, ref: 'User', required: true, immutable: true },
-    /**
-     * message: free message; info_request: DQA asks for documents / information; customer_reply:
-     * the customer's answer; review_summary: result of the review; note: internal admin note.
-     */
     kind: { type: String, enum: ['message', 'info_request', 'customer_reply', 'review_summary', 'note'], required: true, immutable: true },
     visibility: { type: String, enum: ['customer', 'internal'], required: true, immutable: true },
     body: { type: String, required: true, trim: true, maxlength: REVIEW_MESSAGE_MAX, immutable: true },
@@ -43,11 +31,6 @@ export const ReviewMessageModel = model('ReviewRequestMessage', messageSchema);
 
 // ---------------------------------------------------------------- DQA files (reports, deliverables)
 
-/**
- * A file DQA uploads to a request. Stored in the same private storage as customer documents (under
- * the customer's folder, random name), never served statically. Customers see and download it only
- * while `customerVisible` is true; they can never change or delete it.
- */
 const fileSchema = new Schema(
   {
     request: { type: Schema.Types.ObjectId, ref: 'ReviewRequest', required: true, immutable: true },
@@ -77,11 +60,6 @@ export const ReviewFileModel = model('ReviewRequestFile', fileSchema);
 
 // ---------------------------------------------------------------- quotations
 
-/**
- * One version of a custom quotation. Sent versions are never edited: a revision is a new version
- * (the previous open one becomes `superseded`); the customer's decision is recorded on the version
- * it was made on, so an accepted quotation can never change under the customer's approval.
- */
 const offerSchema = new Schema(
   {
     request: { type: Schema.Types.ObjectId, ref: 'ReviewRequest', required: true, immutable: true },

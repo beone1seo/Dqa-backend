@@ -13,11 +13,6 @@ import { fixSpelling, hasMisspelling, SEED_PAGES, SEED_SETTINGS, SEED_TOOLS, see
 
 const log = createLogger('calculator-seed');
 
-/**
- * Outcome documents of an advisor from the workbook. The visible formulas are the only authoritative
- * source (business decision of 2026-12-14): every output is approved with the formula output. The
- * hidden table's value is stored in `table` as a historical reference and is never shown.
- */
 export function workbookOutcomeDocs(toolKey: string) {
   return seedOutcomes(toolKey).map((outcome) => {
     const fields = Object.fromEntries(
@@ -30,11 +25,6 @@ export function workbookOutcomeDocs(toolKey: string) {
   });
 }
 
-/**
- * Inserts the workbook's calculators once per database (flag `initializedAt` on the settings
- * document). Existing pages / tools are never overwritten; a missing one is inserted. After the
- * flag is set nothing is inserted again (restoring is an explicit Dashboard action).
- */
 export async function ensureInitialCalculators(): Promise<void> {
   const settings = await CalculatorSettingsModel.findOne({ key: CALCULATOR_SETTINGS_KEY }).lean();
   if (settings?.initializedAt) return;
@@ -75,19 +65,6 @@ export async function ensureInitialCalculators(): Promise<void> {
 /** The five advisors of the workbook: the only tools the formula decision applies to. */
 export const WORKBOOK_ADVISOR_KEYS: readonly string[] = SEED_TOOLS.filter((tool) => tool.kind === 'advisor').map((tool) => tool.key);
 
-/**
- * Filter and update of one output of the formula decision. Aggregation expressions must reference
- * fields with a "$" prefix ("$fee.formula"): without it they are plain strings, which is why they
- * are built here and covered by the migration test.
- *  - only the five workbook advisors, only outputs with a formula output (a combination added in
- *    the Dashboard has none and keeps its written text);
- *  - only outputs not already showing the formula output: an output approved as "agreed" (both
- *    sources identical, approved by the earlier version) already shows exactly the formula output
- *    and is left as it is; a pending output, or one approved from the hidden table or a written
- *    text, is replaced;
- *  - only `approved`, `source`, `approvedAt`, `approvedBy` are set: `formula`, `table` (historical
- *    reference) and the fee override fields (`override`, `overrideAt`, `overrideBy`) are never written.
- */
 export function formulaSourceUpdate(field: OutcomeField) {
   const approved = `${field}.approved`;
   const formula = `${field}.formula`;
@@ -101,14 +78,6 @@ export function formulaSourceUpdate(field: OutcomeField) {
   return { filter, update };
 }
 
-/**
- * One-time application of the formula decision to a database seeded before it (flag
- * `formulaSourceAppliedAt`): every output of the five workbook advisors gets its formula output as
- * the approved value, source "formula", whatever was approved before (the hidden table is no longer
- * a source). Outputs without a formula output (combinations added in the Dashboard) and fee
- * overrides are untouched. Returns the number of outputs whose shown value changed or that stopped
- * being pending (388 on a database seeded with the earlier "agreed sources only" rule).
- */
 export async function applyFormulaSource(): Promise<number> {
   const settings = await CalculatorSettingsModel.findOne({ key: CALCULATOR_SETTINGS_KEY }, { formulaSourceAppliedAt: 1 }).lean();
   if (!settings || settings.formulaSourceAppliedAt) return 0;
@@ -136,13 +105,6 @@ function correctedValue(value: unknown): unknown {
 const hasMisspelledText = (value: unknown): boolean =>
   typeof value === 'string' ? hasMisspelling(value) : Array.isArray(value) ? value.some(hasMisspelledText) : value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype ? Object.values(value).some(hasMisspelledText) : false;
 
-/**
- * Corrects the workbook's misspellings ("مقاوالت" -> "مقاولات") in the calculators already stored:
- * titles, labels, options, drafts and advisor outputs. Only the misspelled words change; everything
- * else (ids, rates, answers, fee overrides, dates, an admin's own wording) is left as it is, and
- * customers' requests are not touched. Safe on every start: a corrected database has nothing left
- * to change. Returns the number of documents corrected.
- */
 export async function fixStoredSpelling(): Promise<number> {
   let fixed = 0;
   for (const collection of [CalculatorToolModel.collection, CalculatorOutcomeModel.collection]) {

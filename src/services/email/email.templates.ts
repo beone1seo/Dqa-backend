@@ -1,16 +1,6 @@
 import type { OtpPurpose } from '../../modules/auth/models/otp.model.js';
 import { EMAIL_LOGO, emailAssetUrl } from './email-assets.js';
 
-/**
- * Branded DQA one-time-code email (Arabic, RTL).
- *
- * Built for email clients: table layout, inline styles, no web fonts, a mobile media query and a
- * plain-text alternative. The only image is the logo, loaded from an absolute HTTPS address of the
- * public API (email-assets.ts) with fixed width, height and alt text; the brand name is also written
- * as text next to it, so the header still reads correctly when images are blocked. No attachment:
- * a transactional message stays a simple text + HTML email. The code is only placed in the message body: never in the subject or the
- * preheader, so it does not appear in inbox previews or lock-screen notifications.
- */
 
 export const BRAND = {
   name: 'دقة',

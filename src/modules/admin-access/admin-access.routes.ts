@@ -27,11 +27,6 @@ import {
   type UpdateAdminInput,
 } from './admin-access.validation.js';
 
-/**
- * Dashboard "إدارة المسؤولين والصلاحيات" and "Logs" (mounted inside /api/admin: requireClient,
- * requireAuth, requireAdmin and requireJson already applied; each route's permission is in
- * admin-policy.ts). The Logs API is read-only: there is no route that edits or deletes an entry.
- */
 export const adminAccessRouter = Router();
 
 const id = (res: Response) => (res.locals.params as { id: string }).id;
@@ -171,10 +166,6 @@ adminAccessRouter.get(
   asyncHandler(async (_req: Request, res: Response) => ApiResponse.success(res, { log: await service.getLog(id(res)) })),
 );
 
-/**
- * The invited account's side (/api/admin-invitations): any signed-in account opens and answers
- * its own invitation; another account's reference answers 404 like an unknown one.
- */
 export const adminInvitationsRouter = Router();
 adminInvitationsRouter.use(requireClient, rl.profileWrites.ip, requireAuth, (_req: Request, res: Response, next) => {
   res.setHeader('Cache-Control', 'private, no-store');

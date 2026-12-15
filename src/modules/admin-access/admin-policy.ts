@@ -1,21 +1,5 @@
 import type { AdminAction, AdminPage } from './permissions.js';
 
-/**
- * Central authorization table of the Dashboard API (every route under /api/admin).
- *
- * Each rule maps a method + path (relative to /api/admin) to the permission it needs. The first
- * matching rule applies. A request that matches no rule is reserved to owners (secure default: a
- * new endpoint is never open to delegated administrators by accident).
- *
- *  - page/action:  the (page, action) pair required.
- *  - anyOf:        any one of these pairs (shared helpers such as the image upload or the price
- *                  picker used by several pages).
- *  - anyAdmin:     every active administrator (own access summary, icon list).
- *  - owner:        owners only (administrator, role and invitation management).
- *  - entity:       record type whose before / after values the audit trail captures.
- *  - auditRead:    a read that is itself audited (customer file downloads).
- *  - sensitive:    customer data: the audit trail keeps only the field names of the request body.
- */
 export type EntityKind =
   | 'service'
   | 'health-question'

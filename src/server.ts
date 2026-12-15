@@ -23,10 +23,6 @@ const log = createLogger('server');
 let server: Server | undefined;
 let shuttingDown = false;
 
-/**
- * Graceful shutdown: stop accepting connections, let in-flight requests finish, close MongoDB,
- * then exit. Forced after 10 seconds so a stuck connection cannot block a redeploy.
- */
 async function shutdown(signal: string, exitCode = 0): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -58,9 +54,6 @@ async function bootstrap(): Promise<void> {
   // 2. Production does not auto-build indexes on every model load; create missing ones once.
   if (env.isProduction) await ensureIndexes();
 
-  // 2b. A fresh database gets the original services catalogue and quick health check, once.
-  //     Existing content is never touched; a failure is logged and does not stop the API.
-  // Every existing administrator keeps full access as an owner (admin roles and permissions).
   await migrateExistingAdminsOnStartup();
   await ensureInitialCatalogOnStartup();
   await ensureContentPagesOnStartup();

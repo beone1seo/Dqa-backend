@@ -1,15 +1,3 @@
-/**
- * Notification system integration tests, against a throwaway in-memory MongoDB replica set
- * (mongodb-memory-server; transactions need a replica set). The real backend/.env and its database
- * are never read or touched; emails go to a temporary dev outbox; the push services (Web Push and
- * Expo) are stubbed, so nothing leaves this process.
- *
- * Covers: the four auth events (account created, new login, password reset, password changed),
- * idempotency, inbox listing / read / delete scoped to the owner, preferences, push delivery to
- * multiple devices with dead subscriptions, and real-time sync over the SSE stream.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

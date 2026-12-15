@@ -23,12 +23,6 @@ import {
 import { assertStorageReady, storageProblem, detectDocumentType, fileNameExtension, openDocumentFile, removeDocumentFile, sanitizeFileName, storeDocumentFile } from './document-storage.js';
 import type { ListDocumentsQuery, UpdateDocumentInput, UploadDocumentFields } from './documents.validation.js';
 
-/**
- * The signed-in customer's documents. Strict isolation: every query is scoped by the owner id of
- * the verified session (`ownerScope`), so a document of another customer behaves exactly like one
- * that does not exist (404 DOCUMENT_NOT_FOUND) for reading, downloading, renaming and deleting.
- * Request bodies never carry an owner (strict schemas) and `owner` is immutable in the model.
- */
 
 const log = createLogger('documents');
 
@@ -53,11 +47,6 @@ export interface LinkedRequest {
   locksDeletion: boolean;
 }
 
-/**
- * Customer view of a document: `requests` it is attached to; `locked` = cannot be deleted right now
- * (at least one of those requests is under active review). Not a permanent state: the document
- * can be deleted again once no request using it is under review.
- */
 export type CustomerDocumentView = PublicDocument & { requests: LinkedRequest[]; locked: boolean };
 
 export const documentLocked = (numbers: string[]) =>
@@ -139,10 +128,6 @@ export interface DocumentSummary {
   /** Bytes used by all the customer's files. */
   totalBytes: number;
   limits: { maxFileBytes: number; maxDocuments: number; fileTypes: string[] };
-  /**
-   * False while the server refuses uploads (private storage not safely configured, see
-   * storageProblem): the clients say so before a file is picked. Reading documents still works.
-   */
   uploadsAvailable: boolean;
 }
 
@@ -198,10 +183,6 @@ export interface UploadedFile {
   size: number;
 }
 
-/**
- * Checks an uploaded file by its real content (PDF / JPG / PNG magic bytes) and its client name
- * (allowed extension matching the content). Shared by customer documents and DQA request files.
- */
 export function inspectUploadedFile(file: UploadedFile | undefined): { extension: DocumentExtension; originalName: string; buffer: Buffer } {
   if (!file) throw ApiError.validation({ file: 'اختر ملف المستند' });
   if (file.size === 0 || file.buffer.length === 0) throw ApiError.validation({ file: 'الملف فارغ' });
@@ -221,10 +202,6 @@ export function inspectUploadedFile(file: UploadedFile | undefined): { extension
   return { extension, originalName, buffer: file.buffer };
 }
 
-/**
- * Validates the file by its real content, writes it to private storage, then records it. If the
- * record cannot be saved the file is removed again, so no orphaned file or record is left behind.
- */
 export async function createDocument(
   userId: string,
   platform: 'web' | 'mobile',
@@ -287,16 +264,6 @@ export async function updateDocument(userId: string, id: string, input: UpdateDo
   return withLinks(toPublicDocument(doc), await linkedRequests(userId, [doc._id]));
 }
 
-/**
- * Deletes one of the customer's documents (owner from the session; another customer's id answers
- * 404 like a missing one). Refused with 409 DOCUMENT_LOCKED while any review request using it is
- * under active review (DOCUMENT_LOCKING_STATUSES); allowed before and after that stage.
- *
- * The record is deleted first, then the lock is checked again: if a request entered review in
- * between, the record is put back untouched and the deletion is refused, so an active review
- * never loses a document. Requests that used the document keep the attachment, marked as removed
- * with the document's name, plus a document_removed audit event; then the file is deleted.
- */
 export async function deleteDocument(userId: string, id: string): Promise<{ deleted: true }> {
   const documentId = oid(id);
   const locking = await lockingRequests(userId, documentId);
@@ -345,10 +312,6 @@ export interface OpenedDocument {
   size: number;
 }
 
-/**
- * Loads a document matching `filter` (customers: id + owner; admins: id) with its file. A record
- * whose file is missing from storage (lost disk) is reported in the server log and answered 404.
- */
 export async function openDocument(filter: Record<string, unknown>): Promise<OpenedDocument> {
   const doc = await CustomerDocumentModel.findOne(filter, PUBLIC_DOCUMENT_FIELDS).select('+storageKey').lean<CustomerDocument>();
   if (!doc) throw documentNotFound();

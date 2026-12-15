@@ -1,17 +1,6 @@
 import type { Response } from 'express';
 import type { FieldErrors } from './ApiError.js';
 
-/**
- * Standard response envelope shared by every endpoint.
- *
- * Success: { success: true,  message, data, meta? }
- * Error:   { success: false, message, code, errors?, details?, requestId? }
- *
- *  - `code` is always present on errors (stable, machine-readable; clients branch on it).
- *  - `errors` maps field names to Arabic messages (validation and duplicate-record errors).
- *  - `details` carries extra non-sensitive data (e.g. retryAfterSeconds).
- *  - `requestId` matches the X-Request-Id header and the server log line for this request.
- */
 export interface SuccessBody<T> {
   success: true;
   message: string;

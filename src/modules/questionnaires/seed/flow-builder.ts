@@ -2,10 +2,6 @@ import type { SeedService } from '../../catalog/initial-catalog.js';
 import { FLOW_ICONS } from '../questionnaire.constants.js';
 import type { FlowBlock } from '../questionnaire.model.js';
 
-/**
- * Compact notation of the questionnaires imported once into the database (flows-seed.ts). After
- * the import the Dashboard is the only source of truth: neither the API nor the clients read it.
- */
 
 export interface SeedOption {
   label: string;
@@ -36,6 +32,14 @@ export interface SeedNotice {
   /** The boxes go right after the answer's box that contains this text. */
   after: string;
   blocks: FlowBlock[];
+}
+export interface SeedOptionSplit {
+  /** Marker of this change: handled once per database. */
+  key: string;
+  service: string;
+  /** The answer exactly as imported: an answer an admin reworded is left as it is. */
+  label: string;
+  options: { label: string; icon: string; blocks: FlowBlock[] }[];
 }
 /** A sub-service the reference files describe and the original catalogue does not have. */
 export interface SeedSubService {

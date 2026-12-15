@@ -1,7 +1,3 @@
-/**
- * "تواصل معانا": shared lists of the contact module (contact details, social links, customer
- * messages). The clients receive the labels they show from the API.
- */
 
 export const CONTACT_STATUSES = ['new', 'in_progress', 'replied'] as const;
 export type ContactStatus = (typeof CONTACT_STATUSES)[number];
@@ -26,16 +22,6 @@ export const CONTACT_TOPIC_LABELS: Record<ContactTopic, string> = {
 export const SOCIAL_ICONS = ['facebook', 'instagram', 'linkedin', 'tiktok', 'whatsapp', 'youtube', 'x', 'telegram', 'website'] as const;
 export type SocialIcon = (typeof SOCIAL_ICONS)[number];
 
-/**
- * Where an admin reply can send the customer.
- *  - documents-upload:  add a document ("مستنداتي")
- *  - service:           a service page                           (serviceId)
- *  - contact:           the contact form, optionally for a service (serviceId?)
- *  - complete-profile:  the establishment details form
- *  - health-check:      the quick health check
- *  - review-form:       the new review request form (app)         (serviceId?)
- *  - review-request:    one of this customer's requests ("طلباتي")      (id)
- */
 export const REPLY_DESTINATIONS = ['documents-upload', 'service', 'contact', 'complete-profile', 'health-check', 'review-form', 'review-request'] as const;
 export type ReplyDestination = (typeof REPLY_DESTINATIONS)[number];
 export const REPLY_DESTINATION_LABELS: Record<ReplyDestination, string> = {

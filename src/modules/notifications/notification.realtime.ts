@@ -8,22 +8,6 @@ import type { InboxPlatform, PublicNotification } from './notification.model.js'
 
 const log = createLogger('notifications-realtime');
 
-/**
- * Real-time inbox synchronization over Server-Sent Events (GET /api/notifications/stream).
- *
- * Every connected website tab and mobile app of a user receives the inbox changes made anywhere
- * (new notification, read, deleted, preference changed) with the new unread count, so the bell
- * badge and the open inbox stay in step across devices without polling. The database stays the
- * source of truth: clients re-fetch the inbox whenever they (re)connect, so a missed event (device
- * offline, server restart) can never leave them out of date.
- *
- * Each stream knows its platform (website / app): a notification meant for one platform only
- * (admin campaigns) reaches that platform's streams only, and every stream gets the unread count
- * of its own inbox.
- *
- * Connections are kept in this process. With several API instances, replace `publish` with a
- * shared bus (e.g. Redis pub/sub or MongoDB change streams); the HTTP contract stays the same.
- */
 export type InboxEvent =
   | { kind: 'created'; unreadCount: number; notification: PublicNotification }
   | { kind: 'read'; unreadCount: number; ids: string[] }
@@ -35,11 +19,6 @@ export type InboxEvent =
 /** Unread count of each platform's inbox. */
 export type UnreadCounts = Record<InboxPlatform, number>;
 
-/**
- * What the server publishes: the event with the unread count of every platform (each stream gets
- * its own), and for new notifications the platforms it is shown on (undefined = both) and the
- * notification as each platform sees it.
- */
 export type InboxUpdate =
   | { kind: 'created'; unreadCounts: UnreadCounts; notification: (platform: InboxPlatform) => PublicNotification; platforms?: readonly InboxPlatform[] }
   | { kind: 'read'; unreadCounts: UnreadCounts; ids: string[] }
@@ -105,11 +84,6 @@ export const hasOpenStreams =(userId: string) => (streams.get(userId)?.size ?? 0
 export const openStreamCount = (userId?: string) =>
   userId ? (streams.get(userId)?.size ?? 0) : [...streams.values()].reduce((total, set) => total + set.size, 0);
 
-/**
- * Opens the event stream of the signed-in user. The stream ends when the access token it was
- * opened with would have expired, or as soon as its session is revoked (logout, password change),
- * so it never outlives the authentication that opened it; clients reconnect with a fresh token.
- */
 export async function openStream(req: Request, res: Response, initial: { unreadCount: number; pushEnabled: boolean }): Promise<void> {
   const { userId, sessionId } = getAuth(res);
   const platform = getClient(res);

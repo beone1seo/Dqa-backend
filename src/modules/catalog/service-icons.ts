@@ -1,12 +1,3 @@
-/**
- * Icons an admin can pick for services and health-check answers.
- *
- * Both clients use Material Symbols Outlined. The website renders any name (font ligatures), but
- * the mobile app renders glyphs by codepoint and only knows the names in its icon map
- * (mobile/DQA/src/design-system/icons.ts). This list is the intersection that renders on both, so
- * a choice made in the dashboard never shows a blank icon in the app. To offer a new icon, add its
- * codepoint to the mobile icon map first (that needs an app release), then add its name here.
- */
 export const SERVICE_ICONS = [
   // Services
   'corporate_fare',

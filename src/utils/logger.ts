@@ -1,13 +1,3 @@
-/**
- * Minimal structured logger.
- *
- * - Production: one JSON object per line (easy to search in the hosting panel's log viewer).
- * - Other environments: readable `time LEVEL [scope] message {context}` lines.
- *
- * Never pass secrets, tokens, OTP codes, passwords, full email addresses or request bodies as
- * context. Errors are reduced to name / message / code / stack by `serializeError`, so whole error
- * objects (which can carry query values or documents) are never written out.
- */
 type Level = 'debug' | 'info' | 'warn' | 'error';
 const LEVELS = ['debug', 'info', 'warn', 'error', 'silent'] as const;
 type Context = Record<string, unknown>;

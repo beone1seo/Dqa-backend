@@ -21,15 +21,6 @@ import {
 
 // ================================================================ public
 
-/**
- * Published articles of the website ("المقالات"):
- *
- *   GET /api/articles?page=          published articles, newest first (12 per page)
- *   GET /api/articles/:slug          one published article (404 for drafts and unknown addresses)
- *   GET /api/articles/prerender      prerendered pages for the website build (no X-DQA-Client header)
- *
- * Open to everyone; revalidated on every use (no-cache), so publishing appears on the next load.
- */
 export const articlesRouter = Router();
 
 /**
@@ -109,20 +100,6 @@ articlesRouter.get(
 
 // ================================================================ Dashboard
 
-/**
- * "المقالات" in the Dashboard (mounted inside the admin router: admin authentication and the
- * central permission policy apply; image uploads are registered there, before the JSON guard):
- *
- *   GET    /articles                 ?page=&status=&q=   list + counts + prerender status
- *   POST   /articles                 create (always a draft)
- *   GET    /articles/link-targets    website pages an article may link to
- *   GET    /articles/:id             one article (Dashboard form + preview)
- *   PUT    /articles/:id             save the whole article
- *   POST   /articles/:id/publish     publish (complete articles only)
- *   POST   /articles/:id/unpublish   back to draft
- *   DELETE /articles/:id             delete (unused images are removed)
- *   POST   /articles/images          optimized image upload (multipart, field "image")
- */
 export const adminArticlesRouter = Router();
 
 const adminId = (res: Response) => getAuth(res).userId;

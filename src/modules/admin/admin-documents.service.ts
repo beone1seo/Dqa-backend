@@ -14,13 +14,6 @@ import { UserModel } from '../users/user.model.js';
 import type { AdminCustomerDocumentsQuery, AdminCustomersQuery } from '../documents/documents.validation.js';
 import { userSearchFilter } from './admin-users.service.js';
 
-/**
- * Documents management (Admin Dashboard): customers with their document counts, one customer's
- * documents, and the files themselves. Read-only: admins view and download, they never edit, move
- * or delete customer documents. Every document returned carries its owner, so the dashboard always
- * shows whose document it is. Counts come from the database, never from a page of results.
- * Customers are addressed by email (as on the users page): no internal user ids leave the server.
- */
 
 const log = createLogger('admin-documents');
 

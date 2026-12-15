@@ -1,15 +1,5 @@
 import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
 
-/**
- * "أسعارنا": the price list shown on the website (/pricing) and in the mobile app, managed in the
- * Admin Dashboard ("إدارة الأسعار"). Nothing of it is bundled in the clients.
- *
- *  - pricing_sections: one document per section (تأسيس الشركات, الباقات الشهرية, ...) with its
- *    items embedded (a section is always read and reordered as a whole). Inactive sections / items
- *    stay in the Dashboard but are never sent to the public API.
- *  - pricing_settings: the page texts (intro banner, note, bottom call to action, currency label),
- *    one document (key "pricing").
- */
 
 export const PRICING_TONES = ['orange', 'navy'] as const;
 export type PricingTone = (typeof PRICING_TONES)[number];

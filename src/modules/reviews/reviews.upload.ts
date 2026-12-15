@@ -5,11 +5,6 @@ import { ApiError } from '../../utils/ApiError.js';
 
 const maxMb = Math.round(env.documents.maxFileBytes / 1024 / 1024);
 
-/**
- * Multipart parser of DQA file uploads (Admin Dashboard): one "file" part (memory, size-limited,
- * then checked by content like customer documents) and the kind / name / description /
- * customerVisible text fields. Nothing is written anywhere until the service validates it.
- */
 const upload = multer({
   storage: multer.memoryStorage(),
   defParamCharset: 'utf8',

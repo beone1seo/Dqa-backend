@@ -7,20 +7,6 @@ import { ApiError } from '../../utils/ApiError.js';
 import { createLogger, serializeError } from '../../utils/logger.js';
 import type { DocumentExtension } from './document.model.js';
 
-/**
- * Private storage of customer documents on the server's disk (env DOCUMENTS_DIR).
- *
- *  - The folder is never served statically (unlike UPLOADS_DIR); files are only streamed by the
- *    authenticated document endpoints after an ownership (or admin) check.
- *  - Physical names are generated here (`<ownerId>/<128-bit random hex>.<ext>`); client file names
- *    never become paths. Every key is re-validated and resolved inside the root before use, so a
- *    tampered key cannot escape the folder (path traversal).
- *  - Files are created exclusively (`wx`) with owner-only permissions and flushed to disk (fsync)
- *    before the database record is written, so a recorded document always has a complete file.
- *  - Durability depends on WHERE the folder is: it must be a persistent folder outside the deployed
- *    app folder (a deployment replaces the app folder). In production, uploads are refused while
- *    that is not the case (see storageProblem); reading existing documents keeps working.
- */
 
 const log = createLogger('documents');
 
@@ -35,10 +21,6 @@ export function detectDocumentType(buffer: Buffer): DocumentExtension | null {
   return null;
 }
 
-/**
- * Absolute path of a storage key inside `root` (default: DOCUMENTS_DIR), or an error if the key is
- * not one this module generated. Exported for the storage maintenance script.
- */
 export function documentFilePath(key: string, root: string = env.documents.dir): string {
   if (!STORAGE_KEY.test(key)) throw new Error('Invalid document storage key');
   const target = path.resolve(root, key);
@@ -93,10 +75,6 @@ export async function openDocumentFile(key: string): Promise<{ stream: ReadStrea
   }
 }
 
-/**
- * Client file name reduced to a safe display value: last path segment only, no control or
- * bidirectional-override characters, at most 255 characters.
- */
 export function sanitizeFileName(raw: string | undefined, fallback: string): string {
   const base = String(raw ?? '')
     .normalize('NFC')
@@ -122,21 +100,11 @@ export function contentDisposition(type: 'inline' | 'attachment', fileName: stri
 
 // ---------------------------------------------------------------- storage health
 
-/**
- * File kept at the root of the storage folder. Its absence while the database holds documents
- * means the folder was replaced or emptied (typically: a deployment wiped a folder inside the app,
- * or DOCUMENTS_DIR now points somewhere else), which is reported loudly at startup.
- */
 export const DOCUMENT_STORE_MARKER = '.dqa-document-store';
 
 /** Result of the last startup check; null until it ran. */
 let writable: boolean | null = null;
 
-/**
- * Why new documents cannot be stored safely right now, or null when they can. In production the
- * folder must be configured and outside the app folder; everywhere it must have passed the startup
- * read/write check. Reasons are for logs and operators, never sent to clients.
- */
 export function storageProblem(): string | null {
   const { dirConfigured, insideAppDir } = env.documents;
   if (env.isProduction && !dirConfigured) return 'DOCUMENTS_DIR is not set';
@@ -165,11 +133,6 @@ async function probe(dir: string): Promise<void> {
   }
 }
 
-/**
- * Startup check (paths are never logged): folder creation, a real write/read probe, the
- * production location rules, and the marker file compared with the number of document records.
- * `recordCount` returns how many documents the database holds.
- */
 export async function checkDocumentStorage(recordCount: () => Promise<number>): Promise<void> {
   const { dir, dirConfigured, insideAppDir, maxFileBytes } = env.documents;
   const context = { configured: dirConfigured, insideAppDir, maxFileMb: maxFileBytes / 1024 / 1024 };

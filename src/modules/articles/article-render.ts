@@ -2,14 +2,6 @@ import { SITE_NAME } from '../seo/seo-defaults.js';
 import { ARTICLES_BASE_PATH } from './article.constants.js';
 import type { PublicArticle, PublicArticleCard } from './article.service.js';
 
-/**
- * Server-rendered HTML of the article pages, for search engines and link previews: the <head>
- * metadata (title, description, keywords, robots, canonical, Open Graph, Twitter, JSON-LD) and a
- * semantic copy of the content placed inside the app's root element. React replaces that copy when
- * it starts, and the website's SEO manager adopts the same tags (data-dqa-seo), so visitors and
- * crawlers get identical metadata. Every value is escaped; links and image addresses come from
- * validated data only.
- */
 
 export interface RenderedPage {
   head: string;

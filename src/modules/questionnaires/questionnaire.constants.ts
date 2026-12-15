@@ -30,19 +30,9 @@ export const FLOW_ICONS = [
 ] as const;
 export const DEFAULT_OPTION_ICON = 'check_circle';
 
-/**
- * Look of one message box (shown right after an answer, or above the questions):
- *  result = the main outcome (navy), info = neutral facts, warning = important notice,
- *  legal = legal information, duration = expected time, help = what DQA does for the customer.
- */
 export const BLOCK_TONES = ['result', 'info', 'warning', 'legal', 'duration', 'help'] as const;
 export type BlockTone = (typeof BLOCK_TONES)[number];
 
-/**
- * What an answer leads to, after its instant message:
- *  question = another question, finish = the final step (booking button),
- *  service = the page of another service (its own questionnaire).
- */
 export const FLOW_ACTIONS = ['question', 'finish', 'service'] as const;
 export type FlowActionType = (typeof FLOW_ACTIONS)[number];
 

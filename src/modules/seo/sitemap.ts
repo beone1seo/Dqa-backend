@@ -5,18 +5,6 @@ import { ArticleModel } from '../articles/article.model.js';
 import { ARTICLES_BASE_PATH } from '../articles/article.constants.js';
 import { seoIndexingByKey } from './seo.service.js';
 
-/**
- * sitemap.xml of the public website, built from the live data on every request (cached by the
- * client / crawler for an hour):
- *
- *  - fixed pages of the SEO registry with a concrete route (no "*" / ":"), indexable,
- *  - every published content page at its current address (custom pages included),
- *  - every public service and sub-service at its current slug path,
- *  - every published article (/articles/<slug>) unless set to noindex or canonical elsewhere.
- *
- * A page set to noindex, or whose canonical URL points to another address, is left out (a sitemap
- * lists canonical URLs only). Old addresses (redirects) are never listed.
- */
 
 interface SitemapUrl {
   loc: string;

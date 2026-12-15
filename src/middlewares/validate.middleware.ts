@@ -2,11 +2,6 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { ZodError, ZodType } from 'zod';
 import { ApiError, type FieldErrors } from '../utils/ApiError.js';
 
-/**
- * Maps a ZodError to the API's error contract:
- *  - structural problems (body is not an object, unknown/extra fields) -> 400 Bad Request
- *  - field-level rule violations                                      -> 422 with `errors` per field
- */
 export function zodErrorToApiError(error: ZodError): ApiError {
   const structural = error.issues.some(
     (issue) => issue.code === 'unrecognized_keys' || (issue.path.length === 0 && issue.code === 'invalid_type'),
@@ -21,10 +16,6 @@ export function zodErrorToApiError(error: ZodError): ApiError {
   return ApiError.validation(errors);
 }
 
-/**
- * Validates and replaces req.body with the parsed value. Schemas are strict objects, so only
- * allow-listed fields reach the services (prevents mass assignment and operator injection).
- */
 export function validateBody<T>(schema: ZodType<T>): RequestHandler {
   return (req: Request, _res: Response, next: NextFunction) => {
     const result = schema.safeParse(req.body ?? {});
@@ -34,11 +25,6 @@ export function validateBody<T>(schema: ZodType<T>): RequestHandler {
   };
 }
 
-/**
- * Validates route parameters into `res.locals.params`. An invalid id is answered like a missing
- * resource would be by the handler's own lookup only after validation, so malformed ids never reach
- * a database query.
- */
 export function validateParams<T>(schema: ZodType<T>): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     const result = schema.safeParse({ ...req.params });

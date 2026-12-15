@@ -9,21 +9,6 @@ import type { InviteInput, LogsQuery, RoleInput, RoleUpdateInput, UpdateAdminInp
 import { recordAudit } from './audit.service.js';
 import { isSubset, normalizePermissions, permissionCatalog, permissionDiff, type PermissionMap } from './permissions.js';
 
-/**
- * "إدارة المسؤولين والصلاحيات": invitations, administrators, roles and the Logs.
- *
- * Rules enforced here (the route permissions are checked before, by requireAdmin):
- *  - Only existing, verified DQA accounts can be invited; no account is ever created here.
- *  - Access is granted only when the invited account accepts its invitation (pending grants
- *    nothing). The invitation reference is 32 random bytes, stored as a SHA-256 hash, bound to the
- *    invited account, single-use (atomic pending -> accepted/rejected) and expires.
- *  - Nobody changes their own access (no self-escalation). Owners are never modified by delegated
- *    administrators, and the last active owner can never be demoted, deactivated or removed.
- *  - A delegated administrator grants only permissions it holds itself, and manages only
- *    administrators whose permissions it holds entirely.
- *  - Removing access never deletes the account: the membership is marked removed and the account
- *    becomes a normal user again.
- */
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ADMINS = 500;
@@ -93,11 +78,6 @@ async function expireInvitations(filter: Record<string, unknown> = {}) {
 const SEARCH_LIMIT = 20;
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/**
- * Registered accounts whose email contains `query` anywhere (case-insensitive, literal text: the
- * query is escaped, never used as a pattern). At most SEARCH_LIMIT matches; each one says whether
- * it can be invited (the invitation itself re-checks everything in createInvitation).
- */
 export async function searchAccounts(actor: AdminAccess, query: string) {
   const term = query.trim().toLowerCase();
   const users = await UserModel.find(
@@ -286,10 +266,6 @@ export async function getInvitationForUser(userId: string, reference: string) {
   };
 }
 
-/**
- * Accept or reject. The pending -> answered transition is one atomic update, so a reference is
- * used at most once even when two responses race; access is granted only after it succeeded.
- */
 export async function respondToInvitation(userId: string, reference: string, decision: 'accept' | 'reject', meta: { requestId: string; path: string }) {
   const invitation = await invitationFor(userId, reference);
   if (invitation.status !== 'pending') {

@@ -1,21 +1,10 @@
-/**
- * DQA identity rules: the single source of truth for what the server accepts.
- * The mobile app and website mirror these rules (src/features/auth/validation on each client) for
- * instant feedback, but only these server-side checks are trusted.
- */
 
-// ---------------------------------------------------------------------------
-// Digits: accept Arabic-Indic (٠-٩) and Eastern Arabic-Indic (۰-۹) digits typed on Arabic keyboards.
-// ---------------------------------------------------------------------------
 export function toAsciiDigits(value: string): string {
   return value
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
 }
 
-// ---------------------------------------------------------------------------
-// Names
-// ---------------------------------------------------------------------------
 export const NAME_MIN_LENGTH = 2;
 export const NAME_MAX_LENGTH = 30;
 const LETTER = 'A-Za-z\\u0621-\\u063A\\u0641-\\u064A\\u0671-\\u06D3';
@@ -39,9 +28,6 @@ export function nameError(name: string): string | null {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Email
-// ---------------------------------------------------------------------------
 export const EMAIL_MAX_LENGTH = 254;
 /** Practical RFC 5322 subset: local part of safe characters, a dotted domain and a 2+ letter TLD. */
 const EMAIL_PATTERN =
@@ -57,11 +43,6 @@ export function emailError(email: string): string | null {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Egyptian mobile numbers
-// Accepted input: 01[0125]XXXXXXXX, +201[0125]XXXXXXXX, 00201[0125]XXXXXXXX (spaces/dashes allowed).
-// Stored format (E.164): +201[0125]XXXXXXXX
-// ---------------------------------------------------------------------------
 const EGYPT_MOBILE_PATTERN = /^(?:\+20|0020|0)(1[0125]\d{8})$/;
 
 /** Returns the E.164 form (+201XXXXXXXXX), or null if the input is not a valid Egyptian mobile number. */
@@ -71,9 +52,6 @@ export function normalizeEgyptianPhone(value: string): string | null {
   return match ? `+20${match[1]}` : null;
 }
 
-// ---------------------------------------------------------------------------
-// Password policy (shared by registration, password reset and change password)
-// ---------------------------------------------------------------------------
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 64;
 /** bcrypt only uses the first 72 bytes of its input; longer secrets are rejected instead of truncated. */
@@ -98,9 +76,6 @@ export function passwordError(password: string): string | null {
   return null;
 }
 
-// ---------------------------------------------------------------------------
-// Financial classification (optional at registration)
-// ---------------------------------------------------------------------------
 export const ANNUAL_TRANSACTION_VOLUMES = ['just_starting', 'under_1m', 'from_1m_to_20m', 'over_20m'] as const;
 export type AnnualTransactionVolume = (typeof ANNUAL_TRANSACTION_VOLUMES)[number];
 
@@ -112,8 +87,5 @@ export const ANNUAL_TRANSACTION_VOLUME_LABELS: Record<AnnualTransactionVolume, s
   over_20m: 'أكتر من 20 مليون',
 };
 
-// ---------------------------------------------------------------------------
-// OTP
-// ---------------------------------------------------------------------------
 export const OTP_LENGTH = 6;
 export const OTP_PATTERN = /^\d{6}$/;

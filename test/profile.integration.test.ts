@@ -1,10 +1,3 @@
-/**
- * Profile integration tests ("حسابي": GET / PATCH /api/profile, and the password change it links to),
- * against a throwaway in-memory MongoDB replica set. The real backend/.env and database are never
- * read or touched; emails go to a temporary dev outbox.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

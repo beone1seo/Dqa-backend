@@ -2,11 +2,6 @@ import { Schema } from 'mongoose';
 import { z } from 'zod';
 import { isSafeHttpsUrl } from '../notifications/campaign.validation.js';
 
-/**
- * Appointment details an admin sends with a reply (contact conversations and service requests):
- * date, time, place and an optional Google Maps link. Date and time are Egypt local values exactly
- * as the admin entered them, so no time zone conversion can move an appointment.
- */
 
 export interface Appointment {
   /** YYYY-MM-DD */

@@ -18,26 +18,6 @@ import {
   updateSectionSchema,
 } from './pricing.validation.js';
 
-/**
- * "أسعارنا".
- *
- * Public (website and mobile app, guests included):
- *   GET /api/pricing   { settings, sections: [{ id, title, shortTitle, icon, tone, layout, expanded,
- *                      items: [{ id, title, amount, period, badge, note }] }] }
- *                      active sections / items only, Dashboard order; revalidated on every use.
- *
- * Dashboard ("إدارة الأسعار", admins only, mounted at /api/admin/pricing):
- *   GET    /                                   everything, inactive included
- *   PUT    /settings                           page texts
- *   POST   /sections                           new section (last)
- *   PUT    /sections/reorder                   { orderedIds }
- *   PATCH  /sections/:id                       any field, isActive activates / deactivates
- *   DELETE /sections/:id                       the section and its items
- *   POST   /sections/:id/items                 new item (last)
- *   PUT    /sections/:id/items/reorder         { orderedIds }
- *   PATCH  /sections/:id/items/:itemId
- *   DELETE /sections/:id/items/:itemId
- */
 export const pricingRouter = Router();
 
 pricingRouter.get(

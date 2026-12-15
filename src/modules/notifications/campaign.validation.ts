@@ -31,10 +31,6 @@ const servicePath = z
     return value.length > 0 && value.length <= 400 && parts.length <= 8 && parts.every((part) => SLUG_PATTERN.test(part));
   }, 'مسار الخدمة غير صالح');
 
-/**
- * Where tapping the notification leads. Allow-listed screens only; a service by its id; a page by its key; an
- * external page by an https link. null = the notification itself in the inbox.
- */
 export const destinationSchema = z
   .discriminatedUnion('screen', [
     z.strictObject({ screen: z.enum(CAMPAIGN_DESTINATIONS.filter((s) => s !== 'service' && s !== 'page' && s !== 'link') as [string, ...string[]]) }),

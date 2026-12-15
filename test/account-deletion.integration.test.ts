@@ -1,10 +1,3 @@
-/**
- * Account deletion integration tests (POST /api/auth/delete-account), against a throwaway in-memory
- * MongoDB replica set and temporary document storage. The real backend/.env and database are never
- * read or touched; emails go to a temporary dev outbox.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

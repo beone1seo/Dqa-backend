@@ -2,11 +2,6 @@ import type { CookieOptions, Request, Response } from 'express';
 import { env } from '../../config/env.js';
 import type { SessionTokens } from './token.service.js';
 
-/**
- * Web sessions live in HttpOnly cookies (never readable by JavaScript, so never exposed to XSS and
- * never stored in localStorage). Mobile clients receive the tokens in the response body instead
- * and keep them in the device's secure storage (Keychain / Keystore via expo-secure-store).
- */
 export const ACCESS_COOKIE = 'dqa_at';
 export const REFRESH_COOKIE = 'dqa_rt';
 /** The refresh cookie is only sent to the auth endpoints that need it. */

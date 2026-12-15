@@ -1,14 +1,3 @@
-/**
- * Review requests integration tests, against a throwaway in-memory MongoDB replica set and a
- * temporary private documents folder. The real backend/.env, database and storage are never read or
- * touched; emails go to a temporary dev outbox.
- *
- * Covers: customer isolation (requests, documents, offers, files), idempotent submission, document
- * locking, the status workflow enforced on the server, internal notes never reaching customers,
- * customer-visible DQA files, quotation versioning and decisions, and duplicate-free notifications.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -366,12 +355,6 @@ describe('review requests', () => {
   });
 });
 
-/**
- * Deletion rule: a document can be deleted by its owner except while at least one review request
- * using it is under_review. Leaving under_review unlocks it, returning to under_review locks it again.
- * Requests that used a deleted document keep the attachment (marked removed, with its name) and a
- * "document_removed" audit event.
- */
 describe('deleting documents used by review requests', () => {
   let carol: Awaited<ReturnType<typeof account>>;
   let dave: Awaited<ReturnType<typeof account>>;

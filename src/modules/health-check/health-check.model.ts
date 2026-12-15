@@ -1,19 +1,6 @@
 import { model, Schema, Types, type InferSchemaType } from 'mongoose';
 import { DEFAULT_SERVICE_ICON, SERVICE_ICONS } from '../catalog/service-icons.js';
 
-/**
- * Quick Health Check, managed from the Admin Dashboard.
- *
- *  HealthCheckSettings (one document, key "default"): screen copy, the first question and the
- *  emergency screen (content, button text, button action).
- *
- *  HealthCheckQuestion: a question with its answer options. Each option has a destination:
- *    - service:   open a service or sub-service at any depth (`service` = its id);
- *    - question:  continue with another question (conditional flow; `question` = its id);
- *    - emergency: show the emergency screen;
- *    - none:      not configured yet (also what an option becomes when its target is deleted).
- *  Options whose destination is `none`, inactive or missing are never sent to the apps.
- */
 
 export const OPTION_ACTIONS = ['service', 'question', 'emergency', 'none'] as const;
 export type OptionActionType = (typeof OPTION_ACTIONS)[number];

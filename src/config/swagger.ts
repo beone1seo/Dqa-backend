@@ -25,17 +25,8 @@ const apis = [toGlob('modules', '**', `*.routes.${extension}`), toGlob(`app.${ex
 
 const log = createLogger('swagger');
 
-/**
- * Public production API origin (Hostinger), as documented in README "Production deployment" and
- * used by the website build (website/DQA/.env.production VITE_API_URL).
- */
 const PRODUCTION_API_URL = 'https://api.dqaaccounting.com';
 
-/**
- * Production "Try it out" target: API_BASE_URL when it is set to a valid https origin (e.g. if the
- * API moves to another domain), otherwise the documented production origin. An invalid value is
- * ignored with a warning instead of stopping the server.
- */
 function productionServerUrl(): string {
   const configured = process.env.API_BASE_URL?.trim().replace(/\/+$/, '');
   if (!configured) return PRODUCTION_API_URL;
@@ -49,10 +40,6 @@ function productionServerUrl(): string {
   return PRODUCTION_API_URL;
 }
 
-/**
- * Production: the public https API, so the docs at https://api.dqaaccounting.com/api-docs call the
- * live API. Development / test: the server the docs page is opened from (any localhost port).
- */
 const servers = env.isProduction
   ? [{ url: productionServerUrl(), description: 'Production API (Hostinger)' }]
   : [{ url: '/', description: `Development server (this host, e.g. http://localhost:${env.port})` }];

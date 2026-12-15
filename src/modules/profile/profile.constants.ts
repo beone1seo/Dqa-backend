@@ -1,8 +1,3 @@
-/**
- * Profile rules ("حسابي" / "استكمال البيانات"). The role, legal entity and accounting status lists
- * are shared with the review requests (modules/reviews/review.constants.ts), and the annual volume
- * with registration (modules/auth/auth.rules.ts): the same questions of the requirements PDF, p.24.
- */
 
 /** "نوع الحساب" */
 export const ACCOUNT_TYPES = ['company', 'individual'] as const;

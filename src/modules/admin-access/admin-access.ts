@@ -18,12 +18,6 @@ export interface AdminAccess {
 
 type MembershipLean = AdminMembership;
 
-/**
- * Accounts that are administrators by the earlier single `role: admin` (or the admin:create
- * script) and have no membership yet become owners: they keep exactly the full access they had.
- * A membership that exists (even removed or inactive) is never recreated, so a removed
- * administrator cannot come back this way (removal also resets the role to `user`).
- */
 export async function ensureOwnerMembership(userId: Types.ObjectId | string): Promise<MembershipLean | null> {
   const existing = (await AdminMembershipModel.findOne({ user: userId }).lean()) as MembershipLean | null;
   if (existing) return existing;
@@ -50,10 +44,6 @@ export async function permissionsOf(membership: Pick<MembershipLean, 'isOwner' |
   return { permissions: normalizePermissions(membership.permissions as Record<string, string[]>), roleName: null };
 }
 
-/**
- * Access of an account, read from the database on every call (never from the token): a change of
- * role, permissions or status applies to the very next request.
- */
 export async function getAdminAccess(userId: Types.ObjectId | string): Promise<AdminAccess | null> {
   const user = await UserModel.findById(userId, { role: 1, isEmailVerified: 1 }).lean();
   if (!user || user.role !== 'admin' || !user.isEmailVerified) return null;

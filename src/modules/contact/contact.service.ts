@@ -23,14 +23,6 @@ import { ContactMessageModel, nextContactNumber, type ContactMessage } from './c
 import { notifyAdminsOfContact, notifyCustomerOfReply } from './contact-notifications.js';
 import type { AdminReplyInput, CreateContactMessageInput, ListContactMessagesQuery, ListOwnMessagesQuery } from './contact.validation.js';
 
-/**
- * Contact messages and their conversations.
- *
- * Isolation: customer queries are always scoped by `owner` = the verified session's user id, so
- * another customer's (or a guest's) message answers 404 like a missing one. Guests can only send;
- * they have no inbox, so there is nothing they could read back. Admin functions are only mounted
- * behind requireAdmin.
- */
 
 const log = createLogger('contact');
 
@@ -83,11 +75,6 @@ const pageOf = (query: { page: number; limit: number }, total: number) => ({
 
 // ---------------------------------------------------------------- customer
 
-/**
- * The text the app's Home call-back form generates (contact-section.tsx). That form is for signed-in
- * customers only (POST /api/contact/callback-requests); app builds released before 2026-12-15 send
- * it to POST /api/contact/messages, where a guest sending exactly this text is refused too.
- */
 const HOME_CALLBACK_DEFAULT = 'طلب تواصل من الصفحة الرئيسية للتطبيق';
 const HOME_CALLBACK_PREFIX = 'طلب تواصل — نوع الاستفسار: ';
 export const isHomeCallbackMessage = (message: unknown) =>
@@ -274,11 +261,6 @@ export async function changeStatus(id: string, status: ContactStatus) {
   return adminDetail(doc);
 }
 
-/**
- * The team's reply: stored in the conversation (status "تم الرد"), then the customer is notified in
- * their inbox. A guest has no inbox: the reply is emailed when an address was given and email is
- * configured, and the outcome is kept with the reply.
- */
 export async function adminReply(adminId: string, id: string, input: AdminReplyInput) {
   const before = await findForAdmin(id);
   const destination = input.destination ? await resolveDestination(before.owner, input.destination) : undefined;

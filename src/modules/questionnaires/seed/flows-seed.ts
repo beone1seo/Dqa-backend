@@ -7,26 +7,12 @@ import { SlugRedirectModel } from '../../slugs/slug-redirect.model.js';
 import { ServiceFlowModel, ServiceQuestionModel, type FlowBlock, type FlowQuestionLean } from '../questionnaire.model.js';
 import { ACCOUNTING_FLOWS } from './accounting-flows.js';
 import { FLOW_LIMITS } from '../questionnaire.constants.js';
-import type { SeedFlow, SeedNotice, SeedSubService } from './flow-builder.js';
+import type { SeedFlow, SeedNotice, SeedOptionSplit, SeedSubService } from './flow-builder.js';
 import { FORMATION_FLOWS, FORMATION_SUB_SERVICES } from './formation-flows.js';
 import { INSURANCE_FLOWS, INSURANCE_NOTICES } from './insurance-flows.js';
 import { NEW_PRICING_SECTIONS } from './new-pricing.js';
-import { TAX_INSPECTION_FLOWS, TAX_INSPECTION_SUB_SERVICES } from './tax-inspection-flows.js';
+import { TAX_INSPECTION_FLOWS, TAX_INSPECTION_OPTION_SPLITS, TAX_INSPECTION_SUB_SERVICES } from './tax-inspection-flows.js';
 
-/**
- * One-time import of the reference content (the PDF and the text / price updates): the new
- * sub-services, the questionnaire of every sub-service and the four new price sections.
- *
- * Safe to run on a live database, any number of times:
- *  - every item has its own marker in `content_imports`, written once it was handled; a question,
- *    service or price an admin later edits or deletes is never restored or overwritten;
- *  - a service that already has a questionnaire, and a sub-service or price section that already
- *    exists, are left as they are;
- *  - existing services, prices and customers are never modified; an existing question only ever gains
- *    the message boxes of a later notice (`SeedNotice`), once, next to the text they belong to;
- *  - a service is found by its slug in the reference file even after an admin changed it in the
- *    Dashboard (through the old-address table, `seedService`).
- */
 
 const log = createLogger('questionnaire-seed');
 
@@ -41,9 +27,9 @@ export interface FlowSeedOutcome {
   flows: string[];
   questions: number;
   prices: string[];
-  /** Notices added to questionnaires that were imported before them. */
+  /** Notices and answer changes applied to questionnaires that were imported before them. */
   notices: string[];
-  /** Notices whose text to stand next to was not found (an admin reworded or removed it). */
+  /** Notices / answer changes whose text was not found (an admin reworded or removed it). */
   unplaced: string[];
   /** Flows whose service no longer exists under its original address (nothing imported for them). */
   missing: string[];
@@ -58,12 +44,6 @@ async function once(key: string, action: () => Promise<'imported' | 'kept' | 'mi
   return outcome;
 }
 
-/**
- * The service that has, or had, `slug` (the reference file's slug). A slug an admin changed in the
- * Dashboard is found through its old address (`slug_redirects`: "/services/.../<slug>" -> the
- * service's id): the content still goes to that service, under its new address. An old slug that
- * belonged to more than one service is ambiguous: nothing is returned (nothing is imported for it).
- */
 export async function seedService(slug: string) {
   const current = await ServiceModel.findOne({ slug }, { _id: 1, ancestors: 1 }).lean();
   if (current) return current;
@@ -127,10 +107,6 @@ async function importFlow(flow: SeedFlow): Promise<'imported' | 'kept' | 'missin
 
 const blockText = (block: FlowBlock) => [block.title, block.text, ...(block.items ?? [])].join('\n');
 
-/**
- * Adds a notice next to its text in an existing questionnaire. Nothing else of the answer changes, and
- * the boxes are ordinary ones afterwards: the admin edits, moves or deletes them in the Dashboard.
- */
 async function importNotice(notice: SeedNotice): Promise<'imported' | 'kept' | 'missing'> {
   const service = await seedService(notice.service);
   if (!service) return 'missing';
@@ -152,6 +128,46 @@ async function importNotice(notice: SeedNotice): Promise<'imported' | 'kept' | '
     }
   }
   return 'missing';
+}
+
+async function importOptionSplit(split: SeedOptionSplit): Promise<'imported' | 'kept' | 'missing'> {
+  const service = await seedService(split.service);
+  if (!service) return 'missing';
+  const questions = (await ServiceQuestionModel.find({ service: service._id }).lean()) as unknown as FlowQuestionLean[];
+  const [first, ...rest] = split.options;
+  if (!first) return 'kept';
+  for (const question of questions) {
+    const sorted = [...question.options].sort((a, b) => a.order - b.order);
+    const index = sorted.findIndex((option) => option.label === split.label);
+    if (index < 0) continue;
+    if (sorted.length + rest.length > FLOW_LIMITS.optionsPerQuestion) return 'missing';
+    const original = sorted[index]!;
+    const added = rest.map((option) => ({
+      _id: new Types.ObjectId(),
+      label: option.label,
+      icon: option.icon,
+      isActive: original.isActive,
+      blocks: option.blocks,
+      action: { ...original.action },
+      order: 0,
+    }));
+    const options = [...sorted.slice(0, index), { ...original, label: first.label, icon: first.icon, blocks: first.blocks }, ...added, ...sorted.slice(index + 1)].map(
+      (option, order) => ({ ...option, order }),
+    );
+    // Only while the question is still as it was read: an admin's edit at the same moment is never mixed up.
+    const { modifiedCount } = await ServiceQuestionModel.updateOne({ _id: question._id, updatedAt: question.updatedAt }, { $set: { options } });
+    if (!modifiedCount) return 'missing';
+    if (added.length) {
+      await ServiceFlowModel.collection.updateOne(
+        { service: service._id, 'pricing.rules.conditions.options': original._id },
+        { $addToSet: { 'pricing.rules.$[].conditions.$[condition].options': { $each: added.map((option) => option._id) } } },
+        { arrayFilters: [{ 'condition.options': original._id }] },
+      );
+    }
+    return 'imported';
+  }
+  // Already split (a database imported with the new answers) or reworded by an admin.
+  return questions.some((question) => question.options.some((option) => option.label === first.label)) ? 'kept' : 'missing';
 }
 
 async function importPriceSection(section: (typeof NEW_PRICING_SECTIONS)[number]): Promise<'imported' | 'kept'> {
@@ -182,6 +198,11 @@ export async function importReferenceContent(): Promise<FlowSeedOutcome> {
     const status = await once(`notice:${notice.key}`, () => importNotice(notice));
     if (status === 'imported') outcome.notices.push(notice.key);
     else if (status === 'missing') outcome.unplaced.push(notice.key);
+  }
+  for (const split of TAX_INSPECTION_OPTION_SPLITS) {
+    const status = await once(`split:${split.key}`, () => importOptionSplit(split));
+    if (status === 'imported') outcome.notices.push(split.key);
+    else if (status === 'missing') outcome.unplaced.push(split.key);
   }
   // Only next to an existing price list: a fresh database gets its original one first.
   if (await PricingSectionModel.exists({})) {

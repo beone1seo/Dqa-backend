@@ -5,11 +5,6 @@ import { PRICING_SETTINGS_KEY, PricingSectionModel, PricingSettingsModel } from 
 
 const log = createLogger('pricing-seed');
 
-/**
- * Inserts the original price list once per database (flag `initializedAt` on the settings
- * document). A database that already has sections is only marked as initialized; after that an
- * admin who deletes every section does not get the originals back on the next restart.
- */
 export async function ensureInitialPricing(): Promise<void> {
   const settings = await PricingSettingsModel.findOne({ key: PRICING_SETTINGS_KEY }).lean();
   if (settings?.initializedAt) return;

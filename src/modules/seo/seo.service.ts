@@ -14,14 +14,6 @@ import {
 import { SEO_LIMITS, SeoPageModel, TWITTER_CARDS, type SeoPage, type TwitterCard } from './seo.model.js';
 import type { SaveSeoPageInput } from './seo.validation.js';
 
-/**
- * SEO of the website pages. Two layers, never mixed:
- *  - defaults: the original values of each page (seo_defaults for the built-in pages, generated
- *    from the name and content for content pages and pages added later), never edited;
- *  - custom:   what an admin saved (seo_pages). Saving replaces the whole record (a cleared field
- *    is stored empty and falls back to the default; values are never appended), and
- *    "عودة للوضع الافتراضي" removes the custom layer, so the defaults apply again.
- */
 
 /** Custom values an admin saved for a page ('' = not set: the default applies). */
 export interface CustomSeoValues extends SeoValues {
@@ -89,11 +81,6 @@ function customOf(doc: SeoPage): CustomSeoValues {
   return { ...valuesOf(doc as unknown as Partial<SeoValues>), contentHeading: doc.contentHeading ?? '', contentBody: doc.contentBody ?? '' };
 }
 
-/**
- * Every page that has defaults: the built-in pages (stored defaults; the code list when the store is
- * not seeded yet) and every content page (its slug is its address; generated defaults when it has
- * no predefined ones).
- */
 async function buildRegistry(): Promise<Map<string, RegistryEntry>> {
   const [stored, contentPages] = await Promise.all([SeoDefaultModel.find().lean() as unknown as Promise<SeoDefault[]>, listContentPagesForSeo()]);
   const storedByKey = new Map(stored.map((doc) => [doc.key, doc]));
@@ -190,10 +177,6 @@ async function adminPage(key: string): Promise<AdminSeoPage | null> {
   return pages.find((page) => page.key === key) ?? null;
 }
 
-/**
- * Creates or replaces the custom values of one page. The whole record is replaced: a field sent
- * empty removes the previous custom value. Built-in and content pages keep their own address.
- */
 export async function saveSeoPage(key: string, input: SaveSeoPageInput, adminId: string): Promise<AdminSeoPage> {
   const registry = await buildRegistry();
   const entry = registry.get(key);
@@ -212,12 +195,6 @@ export async function saveSeoPage(key: string, input: SaveSeoPageInput, adminId:
   return (await adminPage(key))!;
 }
 
-/**
- * "عودة للوضع الافتراضي": the original defaults apply again and are what the website shows. The
- * custom layer is removed (built-in and content pages), or emptied for a page added in "إدارة SEO"
- * (which keeps its address and name; its defaults are generated from its name). Page content and
- * every other setting are untouched.
- */
 export async function restoreSeoDefaults(key: string): Promise<AdminSeoPage> {
   const registry = await buildRegistry();
   if (registry.has(key)) {

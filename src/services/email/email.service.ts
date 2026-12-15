@@ -3,21 +3,12 @@ import { join, resolve } from 'node:path';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../../config/env.js';
 import { EMAIL_LOGO, emailAssetUrl } from './email-assets.js';
+import { addressOf, greetingName, isGmailHost, senderOf, smtpPassword } from './smtp-settings.js';
 import { generateToken, maskEmail } from '../../utils/crypto.js';
 import { createLogger } from '../../utils/logger.js';
 
 const log = createLogger('email');
 
-/**
- * Email delivery.
- *
- *  - Production / real delivery: SMTP, configured with SMTP_HOST, SMTP_PORT, SMTP_SECURE,
- *    SMTP_USER, SMTP_PASS and EMAIL_FROM. Works with any provider (SES, SendGrid, Mailgun, ...).
- *  - Development only: when SMTP is not configured and EMAIL_DEV_OUTBOX_DIR is set, each email is
- *    written as a JSON file to that folder so the flows can be tested locally. This mode is
- *    rejected at startup when NODE_ENV=production, and codes are never written to the logs.
- *  - Neither configured: sending fails with EmailNotConfiguredError and the API answers 503.
- */
 export class EmailNotConfiguredError extends Error {
   constructor() {
     super('Email delivery is not configured (set SMTP_HOST, SMTP_USER, SMTP_PASS and EMAIL_FROM)');
@@ -58,11 +49,15 @@ const mode: Mode = env.email.smtp ? 'smtp' : env.email.devOutboxDir ? 'dev-outbo
 let transporter: Transporter | undefined;
 function getTransporter(): Transporter {
   const smtp = env.email.smtp!;
+  const name = greetingName(env.apiPublicUrl);
   transporter ??= nodemailer.createTransport({
     host: smtp.host,
     port: smtp.port,
     secure: smtp.secure,
-    ...(smtp.user && { auth: { user: smtp.user, pass: smtp.pass ?? '' } }),
+    // Port 587: the connection must be upgraded with STARTTLS, never continue unencrypted.
+    requireTLS: !smtp.secure,
+    ...(name && { name }),
+    ...(smtp.user && { auth: { user: smtp.user.trim(), pass: smtpPassword(smtp) } }),
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 20_000,
@@ -92,9 +87,10 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
     return;
   }
 
+  let info: { accepted?: unknown[] | undefined; rejected?: unknown[] | undefined; messageId?: string | undefined; response?: string | undefined };
   try {
-    await getTransporter().sendMail({
-      from: env.email.from,
+    info = await getTransporter().sendMail({
+      from: senderOf(env.email.smtp!, env.email.from),
       ...(env.email.replyTo && { replyTo: env.email.replyTo }),
       to: message.to,
       subject: message.subject,
@@ -105,27 +101,38 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
       headers: { 'Auto-Submitted': 'auto-generated', 'X-Auto-Response-Suppress': 'OOF, AutoReply' },
     });
   } catch (error) {
-    log.error('SMTP delivery failed', { tag: message.tag, to: maskEmail(message.to), message: (error as Error).message });
+    const smtpError = error as Error & { code?: string; responseCode?: number; command?: string };
+    log.error('SMTP delivery failed', {
+      tag: message.tag,
+      to: maskEmail(message.to),
+      code: smtpError.code,
+      responseCode: smtpError.responseCode,
+      command: smtpError.command,
+      message: smtpError.message,
+      ...(smtpError.code === 'EAUTH' && { hint: 'Gmail refused the login: check SMTP_USER and the App Password (2-Step Verification must stay on)' }),
+    });
     throw new EmailDeliveryError(error);
   }
+  // Reported as sent only when the server accepted the recipient.
+  const accepted = (info.accepted ?? []).map((entry) => addressOf(String(entry)));
+  if (!accepted.includes(addressOf(message.to)) || (info.rejected ?? []).length > 0) {
+    log.error('SMTP server did not accept the recipient', { tag: message.tag, to: maskEmail(message.to), response: info.response });
+    throw new EmailDeliveryError(new Error('recipient not accepted'));
+  }
+  log.info('Email accepted by the SMTP server', { tag: message.tag, to: maskEmail(message.to), messageId: info.messageId });
 }
 
-/** Address part of "Name <address>" (lower-case), or the value itself. */
-const addressOf = (value: string | undefined) => (/<([^>]+)>/.exec(value ?? '')?.[1] ?? value ?? '').trim().toLowerCase();
-
-/**
- * Settings that make emails land in Spam or show a broken logo, reported at startup (no secrets
- * are logged). Spam placement is decided by the recipient's provider; these are the known causes
- * on our side.
- */
 function warnAboutDeliverability(): void {
   const smtp = env.email.smtp!;
   const from = addressOf(env.email.from);
-  if (/(^|\.)gmail\.com$|googlemail\.com$/i.test(smtp.host) && smtp.user && from && from !== addressOf(smtp.user)) {
-    log.warn('EMAIL_FROM differs from the Gmail SMTP account: Gmail rewrites the sender unless it is a verified "Send mail as" alias, which hurts delivery');
-  }
-  if (/@(gmail|googlemail|outlook|hotmail|yahoo)\./i.test(from)) {
-    log.warn('EMAIL_FROM is a free mailbox address: automatic emails from it are often filtered as spam. Use an address on an authenticated domain (SPF, DKIM, DMARC) through a transactional email provider');
+  if (isGmailHost(smtp.host)) {
+    if (!smtp.user) log.warn('Gmail SMTP without SMTP_USER: set the Gmail account and its App Password');
+    else if (from && from !== addressOf(smtp.user)) {
+      log.warn('EMAIL_FROM is not the Gmail SMTP account: emails are sent from SMTP_USER under the EMAIL_FROM display name');
+    }
+    if (smtp.port === 587 && smtp.secure) log.warn('Gmail on port 587 needs SMTP_SECURE=false (STARTTLS); SMTP_SECURE=true is for port 465');
+  } else if (/@(gmail|googlemail|outlook|hotmail|yahoo)\./i.test(from)) {
+    log.warn('EMAIL_FROM is a free mailbox address on a different SMTP provider: it fails DMARC and lands in spam');
   }
   if (!emailAssetUrl(EMAIL_LOGO.file)) {
     log.warn('API_PUBLIC_URL is not an https origin: emails are sent without the DQA logo (set API_PUBLIC_URL=https://api.dqaaccounting.com)');

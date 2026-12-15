@@ -13,10 +13,6 @@ function readAccessToken(req: Request): string | undefined {
   return readAccessCookie(req);
 }
 
-/**
- * Protects a route: only signed-in users with an active session pass. Guests (no token) receive
- * 401, so guest mode never grants access to authenticated APIs.
- */
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const token = readAccessToken(req);
@@ -38,11 +34,6 @@ export function getAuth(res: Response): AccessTokenClaims {
   return auth;
 }
 
-/**
- * Like requireAuth, but guests (no token) pass through without an identity. A token that is present
- * but invalid or revoked is still rejected with 401, so clients refresh their session instead of
- * silently being treated as guests.
- */
 export async function optionalAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (!readAccessToken(req)) return next();
   return requireAuth(req, res, next);

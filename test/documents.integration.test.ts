@@ -1,14 +1,3 @@
-/**
- * Customer documents integration tests, against a throwaway in-memory MongoDB replica set and a
- * temporary private documents folder. The real backend/.env, database and storage are never read or
- * touched; emails go to a temporary dev outbox.
- *
- * Covers strict customer isolation (another customer's document id behaves like a missing one for
- * read, file, rename and delete), ownership that cannot be set or changed by the client, content-based
- * file type checks, counts, file clean-up on delete, and admin-only access to the admin endpoints.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';

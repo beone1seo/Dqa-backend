@@ -1,4 +1,4 @@
-import { help, info, outcome, result, warn, type SeedFlow, type SeedSubService } from './flow-builder.js';
+import { help, info, outcome, result, warn, type SeedFlow, type SeedOptionSplit, type SeedSubService } from './flow-builder.js';
 
 /** Service 2 of the reference file (tax inspection) and the paths 6, 7, 9 and 10 of the text update. */
 
@@ -46,6 +46,19 @@ export const TAX_INSPECTION_SUB_SERVICES: SeedSubService[] = [
       icon: 'hub',
       bookingAction: 'احجز استشارة وإعداد ملف التسعير التحويلي مع مكتب دقة',
     },
+  },
+];
+
+/** Withholding tax: professional fees and commissions became two answers (thresholds 100 / 300 جنيه). */
+export const TAX_INSPECTION_OPTION_SPLITS: SeedOptionSplit[] = [
+  {
+    key: 'withholding-fees-commissions',
+    service: 'withholding-tax',
+    label: 'أتعاب مهنية (محامي / محاسب / استشاري) أو عمولات',
+    options: [
+      { label: 'الأتعاب المهنية (محامي / محاسب / استشاري)', icon: 'business_center', blocks: [outcome('تخصم 5% من صافي الفاتورة (قبل ضريبة القيمة المضافة) لأي مبلغ يزيد عن 100 جنيه (لو الفاتورة 100 جنيه أو أقل لا يوجد خصم)')] },
+      { label: 'عمولات أو سمسرة', icon: 'handshake', blocks: [outcome('تخصم 5% من صافي الفاتورة (قبل ضريبة القيمة المضافة) لأي مبلغ يزيد عن 300 جنيه (لو الفاتورة 300 جنيه أو أقل لا يوجد خصم)')] },
+    ],
   },
 ];
 
@@ -406,9 +419,15 @@ export const TAX_INSPECTION_FLOWS: SeedFlow[] = [
             next: 'exemption',
           },
           {
-            label: 'أتعاب مهنية (محامي / محاسب / استشاري) أو عمولات',
+            label: 'الأتعاب المهنية (محامي / محاسب / استشاري)',
             icon: 'business_center',
-            blocks: [outcome('تخصم 5% من صافي الفاتورة أياً كانت قيمة الفاتورة (حتى لو أقل من 300 جنيه).')],
+            blocks: [outcome('تخصم 5% من صافي الفاتورة (قبل ضريبة القيمة المضافة) لأي مبلغ يزيد عن 100 جنيه (لو الفاتورة 100 جنيه أو أقل لا يوجد خصم)')],
+            next: 'exemption',
+          },
+          {
+            label: 'عمولات أو سمسرة',
+            icon: 'handshake',
+            blocks: [outcome('تخصم 5% من صافي الفاتورة (قبل ضريبة القيمة المضافة) لأي مبلغ يزيد عن 300 جنيه (لو الفاتورة 300 جنيه أو أقل لا يوجد خصم)')],
             next: 'exemption',
           },
         ],

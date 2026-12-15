@@ -24,10 +24,6 @@ import {
 import type { ReviewEvent, ReviewFile, ReviewMessage, ReviewOffer } from './review-records.model.js';
 import type { ReviewRequest } from './review-request.model.js';
 
-/**
- * Client representations of review requests. Customer views never contain internal notes,
- * internal events, hidden DQA files, storage keys, checksums or admin identities ("فريق دقة").
- */
 
 const iso = (date: Date | null | undefined) => (date ? new Date(date).toISOString() : null);
 

@@ -7,31 +7,6 @@ import { resolveRedirect } from './redirect-resolver.js';
 import { RESERVED_PAGE_SLUGS } from './reserved-routes.js';
 import { SlugRedirectModel, type RedirectKind } from './slug-redirect.model.js';
 
-/**
- * Server-side 301 rules of the website, generated from the old-address table (slug_redirects).
- *
- * The website is a static build served by LiteSpeed / Apache (Hostinger), which cannot query the
- * database, so the redirects are written out as mod_rewrite rules in a managed block of the
- * website's .htaccess, placed BEFORE the React Router fallback (see website public/.htaccess):
- *
- *   # BEGIN DQA-REDIRECTS
- *   RewriteRule ^services/old-slug/?$ https://%{HTTP_HOST}/services/new-slug [R=301,L,NC]
- *   ...
- *   # END DQA-REDIRECTS
- *
- * Guarantees (so the web server never loops or chains):
- *  - every destination is the item's CURRENT live address (resolveRedirect resolves through the
- *    item id, never through another stored path);
- *  - no rule ever matches a live address (a live address is never a source, exact or prefix), so a
- *    destination can never be redirected again: one hop, no chain, no loop;
- *  - one rule per source address (duplicates are impossible), exact rules before prefix rules,
- *    longest prefix first;
- *  - only /services/..., /articles/<slug> and top-level page addresses are covered, never reserved
- *    routes (/login, /admin, /assets, ...), files or the API;
- *  - the query string is kept (Apache appends it when the destination has none);
- *  - the destination is absolute https on the requested host (the canonical-host rule before the
- *    block has already moved www to the bare domain), so no http hop is added behind a proxy.
- */
 
 export const REDIRECT_BLOCK_BEGIN = '# BEGIN DQA-REDIRECTS';
 export const REDIRECT_BLOCK_END = '# END DQA-REDIRECTS';
@@ -72,11 +47,6 @@ function isReservedTopLevel(path: string): boolean {
   return path !== SERVICES_BASE_PATH && RESERVED_PAGE_SLUGS.has(first);
 }
 
-/**
- * The current rules, deterministic (sorted) so that an unchanged table produces an identical block.
- * Candidates: every recorded old address, plus, for an old service address, each current
- * sub-service address under it (an old parent with a current child: /services/old/child).
- */
 export async function buildRedirectRules(): Promise<RedirectRule[]> {
   const [entries, live] = await Promise.all([SlugRedirectModel.find({}, { kind: 1, fromPath: 1 }).lean(), livePaths()]);
   const isLive = (path: string) => live.services.has(path) || live.pages.has(path);
@@ -147,11 +117,6 @@ export function renderRedirectBlock(rules: readonly RedirectRule[]): string {
 /** Short fingerprint of a block (compared across syncs, shown to admins). */
 export const blockHash = (block: string) => createHash('sha256').update(block).digest('hex').slice(0, 16);
 
-/**
- * `content` with its managed block replaced by `block`, or null when the markers are missing or
- * out of order (the block is never inserted at a guessed position: it must come before the SPA
- * fallback, which only the template knows). Line endings and indentation of the file are kept.
- */
 export function replaceRedirectBlock(content: string, block: string): string | null {
   const begin = content.indexOf(REDIRECT_BLOCK_BEGIN);
   const endMarker = content.indexOf(REDIRECT_BLOCK_END, begin + REDIRECT_BLOCK_BEGIN.length);

@@ -7,14 +7,6 @@ import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { ApiResponse } from '../../utils/ApiResponse.js';
 
-/**
- * Service images uploaded from the Admin Dashboard.
- *
- * Files are kept in memory (max 2 MB), checked by their real content (magic bytes, not the
- * client's file name or MIME type), then written under <UPLOADS_DIR>/services with a random name.
- * They are served read-only at /uploads/services/<name> (see app.ts). SVG is refused on purpose
- * (it can carry scripts).
- */
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const upload = multer({

@@ -6,26 +6,6 @@ import { env } from '../../config/env.js';
 import { createLogger, serializeError } from '../../utils/logger.js';
 import { blockHash, buildRedirectRules, renderRedirectBlock, replaceRedirectBlock } from './redirect-rules.js';
 
-/**
- * Keeps the website's server-side 301 rules in step with the redirect records.
- *
- * When WEBSITE_HTACCESS_PATH is set (the API runs on the same hosting account as the website, so it
- * can reach public_html/.htaccess), the managed block of that file is rewritten:
- *  - after every successful admin change of services or pages (slug change, move, publish,
- *    deletion...: scheduleRedirectSync, debounced), so a new old address answers 301 within seconds;
- *  - at startup, and every SYNC_INTERVAL_MS: repairs the block after a website deployment replaced
- *    .htaccess, and follows changes of destinations that touch no redirect record.
- * The write is atomic (temporary file in the same folder, then rename) and read back to verify;
- * the file is left untouched when nothing changed. Everything outside the markers is kept.
- *
- * Without WEBSITE_HTACCESS_PATH the standard Hostinger location of the website is used when that
- * file exists (env.redirects.defaultHtaccessPath). Otherwise the status is "disabled": the same
- * block is still served at GET /api/redirects/htaccess and baked into dist/.htaccess by the website
- * build, so a new old address answers 301 only after the next website deployment.
- *
- * The status (GET /api/admin/redirects/sync) says what really happened: "synced" only after the
- * file was written and read back with the expected block; a failure is "failed" with a reason.
- */
 
 const log = createLogger('redirect-sync');
 
@@ -84,10 +64,6 @@ async function resolveTarget(): Promise<string | null> {
   return detected ? candidate : null;
 }
 
-/**
- * The website's web root (the folder of its .htaccess) when the API can reach it, else null. Used
- * by the article prerenderer (modules/articles/article-prerender.ts). Never sent to clients.
- */
 export async function websiteRoot(): Promise<string | null> {
   const target = await resolveTarget();
   return target ? path.dirname(target) : null;
@@ -216,10 +192,6 @@ export function startRedirectSync(): void {
   setInterval(() => void runRedirectSync(), SYNC_INTERVAL_MS).unref();
 }
 
-/**
- * Admin write hook: once a non-GET request on services, pages or articles succeeded, the rules are
- * synchronized (slug changes, moves, publish / unpublish and deletions all change them).
- */
 export function syncRedirectsAfterAdminWrites(req: Request, res: Response, next: NextFunction): void {
   if (req.method !== 'GET' && req.method !== 'HEAD' && /^\/(services|pages|articles)(\/|$)/.test(req.path)) {
     res.once('finish', () => {

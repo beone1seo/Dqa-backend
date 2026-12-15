@@ -1,12 +1,3 @@
-/**
- * Articles ("المقالات"): limits and formats shared by the model, the validation and the renderers.
- *
- * Content is structured rich-text JSON (never HTML): a list of typed blocks. A paragraph is a list
- * of text runs, each optionally bold and / or a link. Both clients render it with their own
- * components and the prerenderer escapes every text, so no stored value can inject markup.
- * Images are referenced by the key of an optimized file of the article image store
- * (article-images.ts), never by a URL or a Base64 string.
- */
 
 export const ARTICLE_STATUSES = ['draft', 'published'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
@@ -44,12 +35,6 @@ export const ARTICLES_BASE_PATH = '/articles';
 /** Key of an optimized image: the first 32 hex characters of the SHA-256 of the uploaded bytes. */
 export const IMAGE_KEY_PATTERN = /^[a-f0-9]{32}$/;
 
-/**
- * A link inside an article:
- *  - internal: a path of the DQA website ("/services/tax", "/articles/x#part"), never "//host";
- *  - external: an absolute http(s) URL without credentials.
- * Anything else (javascript:, data:, mailto:, relative paths...) is refused.
- */
 const INTERNAL_HREF = /^\/(?!\/)[A-Za-z0-9\-._~/%?#=&+]*$/;
 
 export function linkKind(href: string): 'internal' | 'external' | null {

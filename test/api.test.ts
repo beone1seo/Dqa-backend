@@ -1,13 +1,3 @@
-/**
- * API contract tests: error handling, response envelope, CORS, auth middleware, validation and
- * rate limiting.
- *
- * Safe by design: no database connection is ever opened (MONGO_URI points at a closed local port),
- * no email, OTP or push notification is sent, and the real backend/.env is never read. Requests
- * that reach the database therefore exercise the "database unavailable" path.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';

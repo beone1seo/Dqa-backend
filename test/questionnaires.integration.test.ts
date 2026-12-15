@@ -1,9 +1,3 @@
-/**
- * Service questionnaires, the requests they create, appointments and "طلباتي", against a throwaway
- * in-memory MongoDB replica set. The real backend/.env, database and storage are never read.
- *
- * Run: npm test
- */
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -263,6 +257,51 @@ describe('service questionnaires', () => {
       assert.deepEqual([again.services, again.flows], [[], []]);
       assert.equal(await ServiceModel.countDocuments({ title: 'إيقاف النشاط مؤقتاً أو تصفية الشركة نهائياً' }), 1);
       assert.equal((await call(`/api/admin/services/${parentId}`, { method: 'PATCH', body: { slug: 'company-formation', confirmSlugChange: true }, as: admin.session })).status, 200);
+    });
+
+    it('withholding tax: professional fees and commissions are two answers, also in a database imported before', async () => {
+      const FEES = 'الأتعاب المهنية (محامي / محاسب / استشاري)';
+      const FEES_TEXT = 'تخصم 5% من صافي الفاتورة (قبل ضريبة القيمة المضافة) لأي مبلغ يزيد عن 100 جنيه (لو الفاتورة 100 جنيه أو أقل لا يوجد خصم)';
+      const COMM = 'عمولات أو سمسرة';
+      const COMM_TEXT = 'تخصم 5% من صافي الفاتورة (قبل ضريبة القيمة المضافة) لأي مبلغ يزيد عن 300 جنيه (لو الفاتورة 300 جنيه أو أقل لا يوجد خصم)';
+      const service = await idOf('withholding-tax');
+      const labels = async () => {
+        const question = (await ServiceQuestionModel.findOne({ service, 'options.label': FEES }).lean())!;
+        return [...question.options].sort((a, b) => a.order - b.order);
+      };
+      const imported = await labels();
+      assert.deepEqual(imported.map((option) => option.label), ['شراء سلع أو توريدات أو مقاولات', 'خدمات عامة أو نقل أو صيانة', FEES, COMM]);
+
+      // As in production: the single combined answer, with a price rule on it.
+      const question = (await ServiceQuestionModel.findOne({ service, 'options.label': FEES }).lean())!;
+      const fees = imported[2]!;
+      const old = imported.slice(0, 2).concat([{ ...fees, label: 'أتعاب مهنية (محامي / محاسب / استشاري) أو عمولات', blocks: [{ tone: 'result', title: '', text: 'تخصم 5% من صافي الفاتورة أياً كانت قيمة الفاتورة (حتى لو أقل من 300 جنيه).', items: [] }] as any }]);
+      await ServiceQuestionModel.updateOne({ _id: question._id }, { $set: { options: old } });
+      const rule = { name: 'أتعاب', isActive: true, conditions: [{ question: question._id, options: [fees._id] }], result: { type: 'none', item: null } };
+      await ServiceFlowModel.updateOne({ service }, { $set: { pricing: { rules: [rule], fallback: null } } });
+      await ServiceModel.db.collection('content_imports').deleteMany({ _id: 'split:withholding-fees-commissions' } as any);
+
+      const outcome = await importReferenceContent();
+      assert.deepEqual(outcome.notices, ['withholding-fees-commissions']);
+      const after = await labels();
+      assert.deepEqual(after.map((option) => [option.label, option.blocks.map((block) => block.text)]), [
+        ['شراء سلع أو توريدات أو مقاولات', [imported[0]!.blocks[0]!.text]],
+        ['خدمات عامة أو نقل أو صيانة', [imported[1]!.blocks[0]!.text]],
+        [FEES, [FEES_TEXT]],
+        [COMM, [COMM_TEXT]],
+      ]);
+      assert.equal(after[2]!._id.toString(), fees._id.toString(), 'the original answer keeps its id');
+      assert.equal(after[3]!.action.type, 'question');
+      assert.equal(after[3]!.action.question!.toString(), fees.action.question!.toString(), 'same next question');
+      const flow = (await ServiceFlowModel.findOne({ service }).lean())!;
+      assert.deepEqual(flow.pricing!.rules[0]!.conditions[0]!.options.map(String), [fees._id.toString(), after[3]!._id.toString()]);
+
+      // The public questionnaire, and never twice.
+      const shown = await flowOf('withholding-tax');
+      assert.deepEqual(shown.questions[0].options.map((option: any) => option.label).slice(2), [FEES, COMM]);
+      assert.deepEqual((await importReferenceContent()).notices, []);
+      assert.equal((await labels()).length, 4);
+      await ServiceFlowModel.updateOne({ service }, { $unset: { pricing: 1 } });
     });
 
     it('never restores or overwrites what an admin changed', async () => {

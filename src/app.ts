@@ -122,9 +122,6 @@ export function createApp(): Express {
     }),
   );
 
-  // Images of the emails (the logo), loaded by email clients and their image proxies (Gmail,
-  // Outlook) from an absolute HTTPS address. Public, read-only, no listing, cacheable (file names
-  // are versioned), loadable from any origin.
   app.use(
     EMAIL_ASSETS_PATH,
     express.static(EMAIL_ASSETS_DIR, {
@@ -141,9 +138,6 @@ export function createApp(): Express {
     }),
   );
 
-  // Dynamic sitemap of the public website (services, content pages, fixed pages), built from the
-  // live data. The website's robots.txt points crawlers here (Sitemap: <API origin>/sitemap.xml),
-  // because the website itself is a static build. No X-DQA-Client header: crawlers read it.
   app.get(
     '/sitemap.xml',
     asyncHandler(async (_req, res) => {

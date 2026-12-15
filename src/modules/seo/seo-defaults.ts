@@ -2,16 +2,6 @@ import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
 import { createLogger, serializeError } from '../../utils/logger.js';
 import { SEO_LIMITS, TWITTER_CARDS, type TwitterCard } from './seo.model.js';
 
-/**
- * Original default SEO of the website's built-in pages, kept apart from the admins' custom values
- * (seo_pages) so "عودة للوضع الافتراضي" can always bring them back, after any number of edits.
- *
- * The list below is the seed: each entry is copied once into the `seo_defaults` collection
- * ($setOnInsert, never overwritten), and that stored copy is what the website and the Dashboard use.
- * Content pages (من نحن, the legal documents, custom pages) take their address from the page's slug;
- * pages without a predefined entry (custom content pages) get system-generated defaults from their
- * name and content (content.service listContentPagesForSeo).
- */
 
 export const SITE_NAME = 'دقة للحلول المالية والمراجعة';
 export const SITE_DESCRIPTION =

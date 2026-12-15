@@ -180,10 +180,6 @@ export async function publicPagePathById(id: Types.ObjectId): Promise<string | n
   return doc ? pagePathOf(doc) : null;
 }
 
-/**
- * Versions of the legal documents in force: the published ones, or the version the documents had
- * before they were managed here when a document was never published.
- */
 export async function getLegalVersions(): Promise<Record<LegalPageKey, string>> {
   const docs = await ContentPageModel.find({ key: { $in: ['terms', 'privacy'] }, published: { $ne: null } }, { key: 1, legalVersion: 1 }).lean();
   const byKey = new Map(docs.map((doc) => [doc.key, doc.legalVersion ?? INITIAL_LEGAL_VERSION]));
@@ -390,10 +386,6 @@ export function nextLegalVersion(version: string): string {
   return `${version}.1`.slice(0, 16);
 }
 
-/**
- * Publishes the draft as it is at `expectedRevision` (what the admin reviewed). Legal pages can
- * issue a new version at the same time: from then on registration requires accepting it.
- */
 export async function publishPage(key: ContentPageKey, input: PublishInput, adminId: string) {
   const current = await findPage(key);
   if (current.draftRevision !== input.expectedRevision) throw conflict();
@@ -496,10 +488,6 @@ export async function createPage(input: CreatePageInput, adminId: string) {
   }
 }
 
-/**
- * Address and menu settings of a page. A new slug needs `confirmSlugChange: true` (the old address
- * keeps redirecting to the page); the page's SEO record follows its new address.
- */
 export async function updatePageSettings(key: ContentPageKey, input: PageSettingsInput) {
   const current = await findPage(key);
   const oldSlug = slugOf(current);

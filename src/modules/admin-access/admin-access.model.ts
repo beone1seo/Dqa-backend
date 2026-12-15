@@ -1,18 +1,5 @@
 import { model, Schema, type InferSchemaType, type Types } from 'mongoose';
 
-/**
- * "إدارة المسؤولين والصلاحيات" collections.
- *
- *  - admin_memberships: one per DQA account that is (or was) a Dashboard administrator. The account
- *    itself is never created or deleted here; `users.role` stays the coarse "may open the
- *    Dashboard" flag and is kept in step with the membership (active -> admin, otherwise user).
- *    Effective permissions: owners hold everything; others hold their role's pairs (`role` set) or
- *    their own custom pairs (`permissions`, when no role is set).
- *  - admin_roles: named permission sets created by owners.
- *  - admin_invitations: an owner invites an existing account; access is granted only when the
- *    invited account accepts. The token is stored as a SHA-256 hash, used once, and expires.
- *  - admin_audit_logs: append-only audit trail (no update or delete API exists).
- */
 
 export const MEMBERSHIP_STATUSES = ['active', 'inactive', 'removed'] as const;
 export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];

@@ -76,22 +76,10 @@ const pageContentSchema = new Schema(
   { _id: false, strict: 'throw' },
 );
 
-/**
- * One managed page. Admins edit `draft` (saved as often as they like, invisible to visitors);
- * "نشر" copies it to `published`, which is the only content the public API returns.
- * `draftRevision` guards against two admins overwriting each other's draft.
- * Legal pages carry `legalVersion`, the version registration must accept (bumped on demand when
- * a changed document is published).
- */
 const contentPageSchema = new Schema(
   {
     /** Stable identifier: a system key (about, privacy, terms) or "page-<random>". Never changes. */
     key: { type: String, required: true, immutable: true, maxlength: 60, match: CONTENT_PAGE_KEY_PATTERN },
-    /**
-     * Public address: the website shows the page at /<slug>. Editable from the Dashboard (with a
-     * confirmation); old addresses keep redirecting (modules/slugs). Set on every page by the
-     * start-up migration (system pages keep their original address: slug = key).
-     */
     slug: { type: String, trim: true, lowercase: true, maxlength: 80, match: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
     /** Which design draws the page (see PAGE_LAYOUTS). */
     layout: { type: String, enum: PAGE_LAYOUTS, default: 'sections' },

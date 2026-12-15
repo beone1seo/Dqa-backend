@@ -1,14 +1,6 @@
 import { model, Schema, type Types } from 'mongoose';
 import { ARTICLE_BLOCK_TYPES, ARTICLE_LIMITS, ARTICLE_STATUSES, type ArticleBlockType, type ArticleStatus } from './article.constants.js';
 
-/**
- * One article ("المقالات"). Content and metadata live here; image files live in the article image
- * store (<UPLOADS_DIR>/articles) and are referenced by key only, with their real dimensions
- * (read from the file by the server, used to reserve the image's space on the page).
- *
- * Compact on purpose: no rendered HTML, no duplicated URLs, empty optional fields omitted
- * (`minimize`), and paragraph runs use one-letter keys.
- */
 
 export interface ArticleImageRef {
   /** Image store key (32 hex). */

@@ -1,10 +1,5 @@
 import { ANNUAL_TRANSACTION_VOLUMES } from '../auth/auth.rules.js';
 
-/**
- * Review requests ("طلبات المراجعة"): a customer sends documents for review (the free preliminary
- * review of the requirements PDF, p.24, optionally tied to a service), DQA reviews them, may ask
- * for more, sends custom quotations (versioned) and delivers reports / final files.
- */
 
 // ---------------------------------------------------------------- lifecycle
 
@@ -22,11 +17,6 @@ export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
   completed: 'تم الانتهاء',
 };
 
-/**
- * Status changes an admin may make through the status endpoint, by current status. `offer_sent`
- * is reached only by sending a quotation (offers endpoint); `accepted` / `rejected` only by the
- * customer; `submitted` only by the customer's reply to an information request.
- */
 export const ADMIN_STATUS_TRANSITIONS: Record<ReviewStatus, readonly ReviewStatus[]> = {
   submitted: ['under_review', 'info_required'],
   under_review: ['info_required', 'reviewed'],
@@ -42,11 +32,6 @@ export const ADMIN_STATUS_TRANSITIONS: Record<ReviewStatus, readonly ReviewStatu
 export const OFFER_ALLOWED_FROM: readonly ReviewStatus[] = ['under_review', 'reviewed', 'offer_sent', 'accepted', 'rejected'];
 
 /** Statuses in which the customer may still add documents to the request. */
-/**
- * Statuses in which the request's documents are being actively reviewed: while any request using a
- * document is in one of them, the owner cannot delete that document (409 DOCUMENT_LOCKED). Outside
- * them the document can be deleted again; the request keeps its name in its history.
- */
 export const DOCUMENT_LOCKING_STATUSES: readonly ReviewStatus[] = ['under_review'];
 
 export const CUSTOMER_DOCUMENTS_ALLOWED: readonly ReviewStatus[] = ['submitted', 'under_review', 'info_required'];
