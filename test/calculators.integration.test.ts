@@ -173,7 +173,7 @@ describe('calculators', () => {
       const tax = await asUser('/api/calculators/pages/tax');
       assert.deepEqual(tax.json!.data.tools.map((tool: any) => tool.key), ['simplified-tax', 'withholding-tax', 'vat']);
       const advisor = await asUser('/api/calculators/pages/advisor');
-      assert.equal(advisor.json!.data.tools.length, 6, 'situation question + five advisors');
+      assert.deepEqual(advisor.json!.data.tools.map((tool: any) => tool.kind), ['advisor', 'advisor', 'advisor', 'advisor', 'advisor'], 'five advisors, the retired quick check is not served');
       const references = await asUser('/api/calculators/pages/references');
       const comparison = references.json!.data.tools.find((tool: any) => tool.key === 'entity-comparison');
       assert.equal(comparison.config.columns.length, 4);
@@ -272,6 +272,23 @@ describe('calculators', () => {
       assert.equal(setup.outcomes.feeOverrides, 0);
       assert.ok(setup.reviewNotes.length > 0);
       assert.ok(setup.sourceFormulas.fee.startsWith('=IF('));
+    });
+
+    it('no longer lists or serves the retired quick health check question (kept in the database)', async () => {
+      const tools = (await call('/api/admin/calculators', { as: admin.session })).json!.data.pages.flatMap((page: any) => page.tools);
+      assert.ok(tools.length > 0);
+      assert.ok(!tools.some((tool: any) => tool.kind === 'situation' || tool.key === 'situation'), 'not in the Dashboard list');
+      assert.equal(await models.CalculatorToolModel.countDocuments({ kind: 'situation' }), 1, 'stored data kept');
+      for (const [url, body] of [
+        ['/api/admin/calculators/tools/situation', { isVisible: true }],
+        ['/api/admin/calculators/tools/situation/content', { config: {} }],
+      ] as const) {
+        assert.equal((await call(url, { method: url.endsWith('content') ? 'PUT' : 'PATCH', body, as: admin.session })).status, 404, url);
+      }
+      assert.equal((await calc('situation', { option: 'o1' })).status, 404);
+      const advisorKeys = tools.filter((tool: any) => tool.kind === 'advisor').map((tool: any) => tool.key);
+      const reorder = await call('/api/admin/calculators/pages/advisor/tools/reorder', { method: 'PUT', body: { orderedKeys: advisorKeys }, as: admin.session });
+      assert.equal(reorder.status, 200, reorder.text);
     });
 
     it('never approves the hidden table or replaces a formula output with a text', async () => {

@@ -11,6 +11,7 @@ import {
   CalculatorPageModel,
   CalculatorSettingsModel,
   CalculatorToolModel,
+  ACTIVE_TOOL,
   CONTENT_KINDS,
   OUTCOME_FIELDS,
   RULE_KINDS,
@@ -60,7 +61,9 @@ const settingsView = (doc: Partial<CalculatorSettings> | null): SettingsView =>
 const getSettings = async () => settingsView((await CalculatorSettingsModel.findOne({ key: CALCULATOR_SETTINGS_KEY }).lean()) as CalculatorSettings | null);
 const sortedPages = async () => (await CalculatorPageModel.find().sort({ order: 1, createdAt: 1 }).lean()) as unknown as CalculatorPage[];
 const sortedTools = async (filter: Record<string, unknown> = {}) =>
-  (await CalculatorToolModel.find(filter).sort({ order: 1, createdAt: 1 }).lean()) as unknown as CalculatorTool[];
+  (await CalculatorToolModel.find({ ...filter, ...ACTIVE_TOOL }).sort({ order: 1, createdAt: 1 }).lean()) as unknown as CalculatorTool[];
+/** One tool by key, retired kinds excluded (they answer "not found" everywhere). */
+const byKey = (key: string) => ({ key, ...ACTIVE_TOOL });
 
 const isRuleKind = (kind: string) => RULE_KINDS.includes(kind as CalculatorKind);
 const isContentKind = (kind: string) => CONTENT_KINDS.includes(kind as CalculatorKind);
@@ -161,7 +164,7 @@ export async function getPublicPage(key: CalculatorPageKey) {
 
 /** A tool visitors may use: visible, on a visible page. */
 async function usableTool(key: string) {
-  const tool = (await CalculatorToolModel.findOne({ key }).lean()) as CalculatorTool | null;
+  const tool = (await CalculatorToolModel.findOne(byKey(key)).lean()) as CalculatorTool | null;
   if (!tool || tool.isVisible === false) throw toolNotFound();
   const page = await CalculatorPageModel.findOne({ key: tool.page }, { isVisible: 1 }).lean();
   if (!page || page.isVisible === false) throw toolNotFound();
@@ -306,13 +309,13 @@ export async function getAdminCalculators() {
 }
 
 async function findTool(key: string) {
-  const tool = await CalculatorToolModel.findOne({ key });
+  const tool = await CalculatorToolModel.findOne(byKey(key));
   if (!tool) throw toolNotFound();
   return tool;
 }
 
 async function adminToolResponse(key: string) {
-  const tool = (await CalculatorToolModel.findOne({ key }).lean()) as CalculatorTool | null;
+  const tool = (await CalculatorToolModel.findOne(byKey(key)).lean()) as CalculatorTool | null;
   if (!tool) throw toolNotFound();
   const summary = tool.kind === 'advisor' ? (await outcomeSummaries()).get(key) : undefined;
   return { tool: adminTool(tool, summary) };
@@ -349,7 +352,8 @@ export async function reorderPages(orderedKeys: string[]) {
 }
 
 export async function reorderTools(pageKey: CalculatorPageKey, orderedKeys: string[]) {
-  const tools = await CalculatorToolModel.find({ page: pageKey }, { key: 1 }).lean();
+  // Retired tools keep their stored order and are not part of the list the Dashboard sends.
+  const tools = await CalculatorToolModel.find({ page: pageKey, ...ACTIVE_TOOL }, { key: 1 }).lean();
   if (!sameSet(orderedKeys, tools.map((tool) => tool.key))) {
     throw ApiError.validation({ orderedKeys: 'قائمة الترتيب لا تطابق حاسبات الصفحة، حدّث الصفحة وحاول مرة أخرى' });
   }
@@ -521,7 +525,7 @@ function outcomeView(doc: CalculatorOutcome, questions: AdvisorQuestion[], names
 
 /** Combinations of an advisor in question / option order, with both sources and the approvals. */
 export async function listOutcomes(key: string, query: OutcomesQuery) {
-  const tool = (await CalculatorToolModel.findOne({ key }).lean()) as CalculatorTool | null;
+  const tool = (await CalculatorToolModel.findOne(byKey(key)).lean()) as CalculatorTool | null;
   if (!tool) throw toolNotFound();
   if (tool.kind !== 'advisor') throw notAdvisor();
   const { questions } = tool.config as unknown as AdvisorConfig;
@@ -553,7 +557,7 @@ export async function listOutcomes(key: string, query: OutcomesQuery) {
  * Dashboard): the formulas are the only authoritative source and the hidden table is never used.
  */
 export async function approveOutcome(key: string, id: string, input: ApproveOutcomeInput, adminId: string) {
-  const tool = (await CalculatorToolModel.findOne({ key }).lean()) as CalculatorTool | null;
+  const tool = (await CalculatorToolModel.findOne(byKey(key)).lean()) as CalculatorTool | null;
   if (!tool) throw toolNotFound();
   if (tool.kind !== 'advisor') throw notAdvisor();
   const doc = await CalculatorOutcomeModel.findOne({ _id: id, tool: key });
@@ -578,7 +582,7 @@ async function adminOutcomeView(doc: CalculatorOutcome, questions: AdvisorQuesti
 }
 
 async function advisorOutcome(key: string, id: string) {
-  const tool = (await CalculatorToolModel.findOne({ key }).lean()) as CalculatorTool | null;
+  const tool = (await CalculatorToolModel.findOne(byKey(key)).lean()) as CalculatorTool | null;
   if (!tool) throw toolNotFound();
   if (tool.kind !== 'advisor') throw notAdvisor();
   const doc = await CalculatorOutcomeModel.findOne({ _id: id, tool: key });
@@ -640,7 +644,7 @@ export async function restoreFee(key: string, id: string, adminId: string) {
 
 /** Audit entries of the fee overrides being dropped (restore of the tool, removed combinations). */
 async function auditDroppedOverrides(key: string, filter: Record<string, unknown>, action: FeeChangeAction, adminId: string) {
-  const tool = (await CalculatorToolModel.findOne({ key }, { config: 1 }).lean()) as CalculatorTool | null;
+  const tool = (await CalculatorToolModel.findOne(byKey(key), { config: 1 }).lean()) as CalculatorTool | null;
   const questions = ((tool?.config as unknown as AdvisorConfig | undefined)?.questions ?? []) as AdvisorQuestion[];
   const docs = (await CalculatorOutcomeModel.find({ tool: key, ...filter, 'fee.override': { $nin: [null, ''] } }).lean()) as unknown as CalculatorOutcome[];
   if (docs.length) await CalculatorFeeChangeModel.insertMany(docs.map((outcome) => feeChangeDoc({ outcome, questions, action, newValue: null, adminId })));
@@ -648,7 +652,7 @@ async function auditDroppedOverrides(key: string, filter: Record<string, unknown
 
 /** The fee audit trail of an advisor (newest first), optionally of one combination. */
 export async function listFeeChanges(key: string, query: FeeChangesQuery) {
-  const tool = (await CalculatorToolModel.findOne({ key }, { kind: 1 }).lean()) as CalculatorTool | null;
+  const tool = (await CalculatorToolModel.findOne(byKey(key), { kind: 1 }).lean()) as CalculatorTool | null;
   if (!tool) throw toolNotFound();
   if (tool.kind !== 'advisor') throw notAdvisor();
   const filter = { tool: key, ...(query.outcome ? { outcome: new Types.ObjectId(query.outcome) } : {}) };
@@ -682,7 +686,7 @@ export async function listFeeChanges(key: string, query: FeeChangesQuery) {
  * source. Outputs already approved, and outputs that source has no value for, are left as they are.
  */
 export async function bulkApprove(key: string, input: BulkApproveInput, adminId: string) {
-  const tool = (await CalculatorToolModel.findOne({ key }, { kind: 1 }).lean()) as CalculatorTool | null;
+  const tool = (await CalculatorToolModel.findOne(byKey(key), { kind: 1 }).lean()) as CalculatorTool | null;
   if (!tool) throw toolNotFound();
   if (tool.kind !== 'advisor') throw notAdvisor();
   const fields: OutcomeField[] = input.field === 'all' ? [...OUTCOME_FIELDS] : [input.field];

@@ -29,6 +29,16 @@ export type CalculatorKind = (typeof CALCULATOR_KINDS)[number];
 export const RULE_KINDS: readonly CalculatorKind[] = ['simplified_tax', 'withholding_tax', 'vat'];
 /** Kinds whose content is saved directly (reference tables, the situation question). */
 export const CONTENT_KINDS: readonly CalculatorKind[] = ['situation', 'entity_comparison', 'tax_calendar'];
+/**
+ * Kinds no longer offered anywhere: not listed in the Dashboard, not served to the website or the
+ * app, not editable or usable by key. Their stored documents are kept (nothing is deleted), so a kind
+ * can come back by removing it here. "situation" is the workbook's quick health check question
+ * ("الفحص الصحي السريع لشركتك ... سؤال الوضع الحالي"), retired 2026-12-15; the Home quick health
+ * check (/api/health-check) is a different feature and is not affected.
+ */
+export const RETIRED_KINDS: readonly CalculatorKind[] = ['situation'];
+/** Query condition: a tool of a kind still in use. */
+export const ACTIVE_TOOL = Object.freeze({ kind: { $nin: [...RETIRED_KINDS] } });
 
 export const OUTCOME_FIELDS = ['recommendation', 'fee', 'documents'] as const;
 export type OutcomeField = (typeof OUTCOME_FIELDS)[number];

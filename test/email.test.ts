@@ -1,5 +1,5 @@
 /**
- * OTP email: hosted logo (absolute HTTPS address, sized, with alt text), no attachment, the code
+ * OTP email: hosted logo (absolute HTTPS address, sized, decorative: empty alt over a navy tile), no attachment, the code
  * kept out of the subject and preview, and the public /email-assets route that serves the logo.
  *
  * Safe by design: no database, no SMTP, no email is sent; the real backend/.env is never read.
@@ -49,14 +49,16 @@ after(async () => {
 describe('OTP email', () => {
   const email = (purpose: 'email_verification' | 'password_reset') => otpEmail({ purpose, code: '482913', firstName: 'محمد', ttlMinutes: 5 });
 
-  it('loads the logo from an absolute HTTPS address, sized and with alt text, without attachments', () => {
+  it('loads the logo from an absolute HTTPS address, sized and decorative, without attachments', () => {
     for (const purpose of ['email_verification', 'password_reset'] as const) {
       const message = email(purpose) as Record<string, unknown> & { html: string };
       const img = /<img\b[^>]*>/.exec(message.html)?.[0] ?? '';
       assert.ok(img.includes(`src="${LOGO_URL}"`), img);
       assert.match(img, /width="44"/);
       assert.match(img, /height="44"/);
-      assert.match(img, /alt="[^"]+"/);
+      // Decorative (the brand name is text next to it): empty alt, so a blocked image never shows a broken icon.
+      assert.match(img, /alt="" role="presentation"/);
+      assert.match(img, /background-color:#142B4F/);
       assert.ok(!message.html.includes('cid:'), 'no inline attachment reference');
       assert.ok(!/localhost|127\.0\.0\.1|src="\//.test(message.html), 'no local or relative address');
       assert.equal(message.attachments, undefined);

@@ -108,6 +108,7 @@ async function account(email: string, phone: string) {
 const { NotificationModel } = await import('../src/modules/notifications/notification.model.js');
 const { ServiceModel } = await import('../src/modules/catalog/service.model.js');
 const { ReviewRequestModel } = await import('../src/modules/reviews/review-request.model.js');
+const { ContactMessageModel } = await import('../src/modules/contact/contact.model.js');
 
 type Account = Awaited<ReturnType<typeof account>>;
 let keys = 0;
@@ -230,6 +231,36 @@ describe('contact system', () => {
         assert.match(notification.body, /حجز استشارة/);
       }
       assert.equal(await NotificationModel.countDocuments({ user: { $in: [alice.userId, bob.userId] }, category: 'contact' }), 0);
+    });
+
+    it("the app Home call-back form is for signed-in customers only; the contact form stays open to guests", async () => {
+      const carol = await account('carol-contact@example.com', '01012340019');
+      const callback = form({ message: 'طلب تواصل — نوع الاستفسار: تأسيس شركة' });
+      const guest = await call('/api/contact/callback-requests', { body: callback });
+      assert.equal(guest.status, 401);
+      assert.equal(guest.json.code, 'AUTH_REQUIRED');
+
+      const sent = await call('/api/contact/callback-requests', { body: callback, as: carol.session });
+      assert.equal(sent.status, 201, JSON.stringify(sent.json));
+      assert.ok(sent.json.data.message.id, 'saved as one of her conversations');
+      assert.equal((await call('/api/contact/callback-requests', { body: callback, as: carol.session })).status, 200, 'sent once per clientKey');
+      const own = (await call('/api/contact/messages', { as: carol.session })).json.data.items;
+      assert.ok(own.some((item: any) => item.id === sent.json.data.message.id));
+      assert.equal((await call('/api/contact/callback-requests', { body: form({ name: '1', phone: '5', message: 'x' }), as: carol.session })).status, 422);
+
+      // Installed app builds post the Home form to /messages: a guest is refused there too.
+      for (const message of ['طلب تواصل من الصفحة الرئيسية للتطبيق', 'طلب تواصل — نوع الاستفسار: فحص ضريبي']) {
+        const old = await call('/api/contact/messages', { body: form({ message }) });
+        assert.equal(old.status, 401, message);
+        assert.equal(old.json.code, 'AUTH_REQUIRED');
+        assert.equal((await call('/api/contact/messages', { body: form({ message }), as: carol.session })).status, 201, 'signed in: accepted');
+      }
+      // Anything else a guest writes in the contact form is still accepted.
+      const other = await call('/api/contact/messages', { body: form({ message: 'عايز طلب تواصل بخصوص تأسيس شركة' }) });
+      assert.equal(other.status, 201);
+
+      // Leave the other tests' counters as they were.
+      await ContactMessageModel.deleteMany({ $or: [{ owner: carol.userId }, { number: other.json.data.message.number }] });
     });
 
     it('validates the fields and never accepts an owner or a status', async () => {

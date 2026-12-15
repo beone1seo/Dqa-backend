@@ -50,6 +50,21 @@ import {
  *     responses:
  *       200:
  *         description: '{ phones, whatsapp, emails, address, socialLinks, topics }; each channel is { id, label, value, href }'
+ * /api/contact/callback-requests:
+ *   post:
+ *     tags: [Contact]
+ *     summary: The app Home screen's call-back form ("محتاج مساعدة من فريق دقة؟"), signed-in customers only
+ *     description: Same body and answer as POST /api/contact/messages; saved as one of the customer's conversations. Guests get 401 AUTH_REQUIRED.
+ *     security: [{ BearerAuth: [] }, { CookieAuth: [] }]
+ *     parameters:
+ *       - $ref: '#/components/parameters/ClientHeader'
+ *     responses:
+ *       200: { description: Already received with this clientKey }
+ *       201: { description: The reference number and id }
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       422:
+ *         $ref: '#/components/responses/ValidationFailed'
  * /api/contact/messages:
  *   post:
  *     tags: [Contact]
@@ -139,8 +154,24 @@ contactRouter.post(
   optionalAuth,
   validateBody(createContactMessageSchema),
   asyncHandler(async (req: Request, res: Response) => {
-    const { created, message } = await contact.submitMessage(getOptionalAuth(res)?.userId, getClient(res), req.body);
+    const userId = getOptionalAuth(res)?.userId;
+    // App builds already installed send the Home call-back form here: still account-only for them.
+    if (!userId && contact.isHomeCallbackMessage(req.body.message)) throw contact.callbackNeedsAccount();
+    const { created, message } = await contact.submitMessage(userId, getClient(res), req.body);
     ApiResponse.success(res, { message }, 'تم إرسال رسالتك بنجاح', created ? 201 : 200);
+  }),
+);
+/** The Home screen's call-back form: an account is required (the full contact form stays open to guests). */
+contactRouter.post(
+  '/callback-requests',
+  rl.contactSubmit.ip,
+  requireJson,
+  rejectOperatorInjection,
+  requireAuth,
+  validateBody(createContactMessageSchema),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { created, message } = await contact.submitMessage(getAuth(res).userId, getClient(res), req.body);
+    ApiResponse.success(res, { message }, 'تم إرسال طلبك بنجاح', created ? 201 : 200);
   }),
 );
 contactRouter.get(

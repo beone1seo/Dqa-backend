@@ -78,9 +78,10 @@ export interface OtpEmailParams {
 function logoCell(): string {
   const src = emailAssetUrl(EMAIL_LOGO.file);
   if (!src) return '';
-  const { width, height, alt } = EMAIL_LOGO;
+  const { width, height, alt, placeholder } = EMAIL_LOGO;
+  // Empty alt + role="presentation": a blocked image leaves the navy tile, never a broken icon (see EMAIL_LOGO).
   return `<td valign="middle" width="${width}" style="padding-left:12px;">
-                  <img src="${escapeHtml(src)}" width="${width}" height="${height}" alt="${escapeHtml(alt)}" style="display:block;width:${width}px;height:${height}px;max-width:${width}px;border:0;outline:none;text-decoration:none;border-radius:10px;font-family:Tahoma,Arial,sans-serif;font-size:12px;color:#FFFFFF;">
+                  <img src="${escapeHtml(src)}" width="${width}" height="${height}" alt="${escapeHtml(alt)}" role="presentation" style="display:block;width:${width}px;height:${height}px;max-width:${width}px;border:0;outline:none;text-decoration:none;border-radius:10px;background-color:${placeholder};font-size:0;line-height:0;color:${placeholder};">
                 </td>
                 `;
 }

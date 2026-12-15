@@ -83,6 +83,17 @@ const pageOf = (query: { page: number; limit: number }, total: number) => ({
 
 // ---------------------------------------------------------------- customer
 
+/**
+ * The text the app's Home call-back form generates (contact-section.tsx). That form is for signed-in
+ * customers only (POST /api/contact/callback-requests); app builds released before 2026-12-15 send
+ * it to POST /api/contact/messages, where a guest sending exactly this text is refused too.
+ */
+const HOME_CALLBACK_DEFAULT = 'طلب تواصل من الصفحة الرئيسية للتطبيق';
+const HOME_CALLBACK_PREFIX = 'طلب تواصل — نوع الاستفسار: ';
+export const isHomeCallbackMessage = (message: unknown) =>
+  typeof message === 'string' && (message.trim() === HOME_CALLBACK_DEFAULT || message.trim().startsWith(HOME_CALLBACK_PREFIX));
+export const callbackNeedsAccount = () => ApiError.unauthorized('سجّل الدخول لإرسال طلب التواصل', { code: 'AUTH_REQUIRED' });
+
 /** Saves a contact form (guest or signed-in). A guest only gets the reference number back. */
 export async function submitMessage(userId: string | undefined, platform: 'web' | 'mobile', input: CreateContactMessageInput) {
   const owner = userId ? oid(userId) : null;
