@@ -435,6 +435,168 @@ describe('indicative prices and admin access', () => {
     });
   });
 
+  describe('answer-level prices', () => {
+    // Answers of the main service's own questionnaire, linked to "أسعارنا" items by id only.
+    let questionId = '';
+    let small = '';
+    let large = '';
+    let free = '';
+    const api = (path: string, options: object = {}) => call(`/api/admin/questionnaires/${mainId}${path}`, { as: owner.session, ...options });
+    const publicOptions = async () => {
+      const flow = await call(`/api/services/${mainId}/questionnaire`, { as: customer.session });
+      assert.equal(flow.status, 200, flow.text);
+      return new Map(flow.json!.data.questions.find((question: any) => question.id === questionId).options.map((option: any) => [option.id, option])) as Map<string, any>;
+    };
+    const adminOptions = async () => {
+      const flow = await api('');
+      return new Map(flow.json!.data.questions.find((question: any) => question.id === questionId).options.map((option: any) => [option.id, option])) as Map<string, any>;
+    };
+    const answer = (label: string, extra: object = {}) => ({ label, action: { type: 'finish' }, ...extra });
+    const save = (options: object[]) => api(`/questions/${questionId}`, { method: 'PATCH', body: { options } });
+
+    it('refuses unknown and hidden prices (only visible "أسعارنا" items can be linked)', async () => {
+      const unknown = await api('/questions', { body: { text: 'نوع الشركة؟', options: [answer('أ', { priceItemId: '0123456789abcdef01234567' })] } });
+      assert.equal(unknown.status, 422, unknown.text);
+      assert.ok(unknown.json!.errors?.['options.0.priceItemId']);
+      const hidden = await api('/questions', { body: { text: 'نوع الشركة؟', options: [answer('أ'), answer('ب', { priceItemId: hiddenItemId })] } });
+      assert.equal(hidden.status, 422, hidden.text);
+      assert.ok(hidden.json!.errors?.['options.1.priceItemId']);
+      assert.equal((await api('/questions', { body: { text: 'نوع الشركة؟', options: [answer('أ', { priceItemId: 7500 })] } })).status, 422, 'an amount is never accepted');
+      assert.equal((await api('/questions', { body: { text: 'نوع الشركة؟', options: [answer('أ', { price: { amount: 1 } })] } })).status, 400, 'no manual price field');
+    });
+
+    it('stores a reference per answer and resolves each price from the price list', async () => {
+      const created = await api('/questions', {
+        body: { text: 'نوع الشركة؟', options: [answer('ذات مسؤولية محدودة', { priceItemId: itemId }), answer('مساهمة', { priceItemId: otherItemId }), answer('لا أعرف بعد')] },
+      });
+      assert.equal(created.status, 201, created.text);
+      questionId = created.json!.data.questionId;
+      const stored = await ServiceQuestionModel.findById(questionId).lean();
+      [small, large, free] = stored!.options.map((option) => option._id.toString());
+      assert.equal(stored!.options[0]!.priceItem?.toString(), itemId);
+      assert.equal(stored!.options[2]!.priceItem, null);
+
+      const admin = await adminOptions();
+      assert.deepEqual(
+        { ...admin.get(small).price },
+        { itemId, label: 'تأسيس شركة ذات مسؤولية محدودة', section: 'تأسيس الشركات', amount: 8200, currency: 'ج.م', period: 'مرة واحدة', available: true, missing: false },
+      );
+      assert.equal(admin.get(large).priceItemId, otherItemId);
+      assert.equal(admin.get(free).price, null);
+
+      const options = await publicOptions();
+      assert.deepEqual(options.get(small).price, { amount: 8200, currency: 'ج.م', period: 'مرة واحدة', label: 'تأسيس شركة ذات مسؤولية محدودة', note: 'شامل الرسوم الحكومية' });
+      assert.equal(options.get(large).price.amount, 15000, 'different answers, different prices');
+      assert.equal(options.get(free).price, null, 'an answer without a price shows none');
+      const raw = JSON.stringify([...options.values()]);
+      assert.ok(!raw.includes(itemId) && !raw.includes(otherItemId), 'no price list ids reach the customer');
+      // The instant messages and the path of each answer are unchanged.
+      assert.deepEqual(options.get(small).action, { type: 'finish' });
+      assert.deepEqual(options.get(small).blocks, []);
+    });
+
+    it('keeps a price when an older client saves without the field, and removes it on null', async () => {
+      const kept = await save([{ id: small, ...answer('ذات مسؤولية محدودة') }, { id: large, ...answer('مساهمة') }, { id: free, ...answer('لا أعرف بعد') }]);
+      assert.equal(kept.status, 200, kept.text);
+      assert.equal((await publicOptions()).get(small).price.amount, 8200);
+      const swapped = await save([
+        { id: small, ...answer('ذات مسؤولية محدودة', { priceItemId: otherItemId }) },
+        { id: large, ...answer('مساهمة', { priceItemId: null }) },
+        { id: free, ...answer('لا أعرف بعد', { priceItemId: itemId }) },
+      ]);
+      assert.equal(swapped.status, 200, swapped.text);
+      const options = await publicOptions();
+      assert.equal(options.get(small).price.amount, 15000);
+      assert.equal(options.get(large).price, null);
+      assert.equal(options.get(free).price.amount, 8200);
+      await save([
+        { id: small, ...answer('ذات مسؤولية محدودة', { priceItemId: itemId }) },
+        { id: large, ...answer('مساهمة', { priceItemId: otherItemId }) },
+        { id: free, ...answer('لا أعرف بعد', { priceItemId: null }) },
+      ]);
+    });
+
+    it('follows price list changes and never shows a hidden or zero price', async () => {
+      const item = (body: object) => call(`/api/admin/pricing/sections/${sectionId}/items/${otherItemId}`, { method: 'PATCH', as: owner.session, body });
+      assert.equal((await item({ amount: 16000 })).status, 200);
+      assert.equal((await publicOptions()).get(large).price.amount, 16000);
+
+      await item({ isActive: false });
+      assert.equal((await publicOptions()).get(large).price, null);
+      assert.equal((await publicOptions()).get(small).price.amount, 8200, 'other answers keep their prices');
+      const flow = (await api('')).json!.data;
+      assert.ok(flow.warnings.some((warning: any) => warning.kind === 'option_price_unavailable' && warning.questionId === questionId));
+      assert.equal(flow.questions.find((question: any) => question.id === questionId).options[1].price.available, false);
+      // Saving the question again keeps the (unchanged) hidden link; choosing it anew is refused.
+      assert.equal((await save([{ id: small, ...answer('ذات مسؤولية محدودة') }, { id: large, ...answer('مساهمة', { priceItemId: otherItemId }) }, { id: free, ...answer('لا أعرف بعد') }])).status, 200);
+      const relink = await save([{ id: small, ...answer('ذات مسؤولية محدودة') }, { id: large, ...answer('مساهمة') }, { id: free, ...answer('لا أعرف بعد', { priceItemId: otherItemId }) }]);
+      assert.equal(relink.status, 422);
+      assert.ok(relink.json!.errors?.['options.2.priceItemId']);
+
+      await item({ isActive: true, amount: 0 });
+      assert.equal((await publicOptions()).get(large).price, null, 'a zero price is never shown');
+      await item({ amount: 15000 });
+      assert.equal((await publicOptions()).get(large).price.amount, 15000);
+    });
+
+    it('shows nothing once the price list item is deleted, and asks the admin to relink it', async () => {
+      const temp = await call(`/api/admin/pricing/sections/${sectionId}/items`, { as: owner.session, body: { title: 'بند مؤقت للإجابة', amount: 300 } });
+      const tempId = temp.json!.data.section.items.at(-1).id;
+      assert.equal((await save([{ id: small, ...answer('ذات مسؤولية محدودة') }, { id: large, ...answer('مساهمة') }, { id: free, ...answer('لا أعرف بعد', { priceItemId: tempId }) }])).status, 200);
+      assert.equal((await publicOptions()).get(free).price.amount, 300);
+      assert.equal((await call(`/api/admin/pricing/sections/${sectionId}/items/${tempId}`, { method: 'DELETE', as: owner.session })).status, 200);
+      assert.equal((await publicOptions()).get(free).price, null);
+      const admin = await adminOptions();
+      assert.equal(admin.get(free).price.missing, true);
+      const stale = await save([{ id: small, ...answer('ذات مسؤولية محدودة') }, { id: large, ...answer('مساهمة') }, { id: free, ...answer('لا أعرف بعد') }]);
+      assert.equal(stale.status, 422, 'a deleted price must be removed or replaced');
+      assert.equal((await save([{ id: small, ...answer('ذات مسؤولية محدودة') }, { id: large, ...answer('مساهمة') }, { id: free, ...answer('لا أعرف بعد', { priceItemId: null }) }])).status, 200);
+      // Toggling the question (no answers in the body) never touches the prices.
+      assert.equal((await api(`/questions/${questionId}`, { method: 'PATCH', body: { isActive: true } })).status, 200);
+      assert.equal((await publicOptions()).get(small).price.amount, 8200);
+    });
+
+    it('reads answers stored before answer prices existed as having no price', async () => {
+      await ServiceQuestionModel.collection.updateOne({ _id: new mongoose.Types.ObjectId(questionId) }, { $unset: { 'options.2.priceItem': '' } });
+      assert.equal((await publicOptions()).get(free).price, null);
+      assert.equal((await adminOptions()).get(free).priceItemId, null);
+      assert.equal((await publicOptions()).get(small).price.amount, 8200);
+    });
+
+    it('does not change the final-step price or the submission path', async () => {
+      const result = await call(`/api/services/${mainId}/questionnaire/price`, { as: customer.session, body: { answers: [{ questionId, optionId: small }] } });
+      assert.equal(result.status, 200, result.text);
+      assert.equal(result.json!.data.price, null, 'answer prices are never summed into the final-step price');
+    });
+
+    it('keeps the answer price with the submitted request, as the customer saw it', async () => {
+      const profile = { fullName: 'محمد أحمد علي', companyRole: 'owner', phone: '01012345678', governorate: 'القاهرة' };
+      const submit = (clientKey: string, optionId: string) =>
+        call('/api/review-requests/questionnaire', { as: customer.session, body: { clientKey, serviceId: mainId, answers: [{ questionId, optionId }], contactPreference: 'call', profile } });
+      const priced = await submit('answer-price-0001', small);
+      assert.equal(priced.status, 201, priced.text);
+      const pricedId = priced.json!.data.request.id;
+      const plain = await submit('answer-price-0002', free);
+      assert.equal(plain.status, 201, plain.text);
+
+      const expected = { amount: 8200, currency: 'ج.م', period: 'مرة واحدة', label: 'تأسيس شركة ذات مسؤولية محدودة', note: 'شامل الرسوم الحكومية' };
+      const mine = (await call(`/api/review-requests/${pricedId}`, { as: customer.session })).json!.data;
+      assert.deepEqual(mine.answers[0].price, expected);
+      const team = await call(`/api/admin/review-requests/${pricedId}`, { as: owner.session });
+      assert.equal(team.status, 200, team.text);
+      assert.deepEqual(team.json!.data.answers[0].price, expected);
+      assert.ok(!JSON.stringify(mine.answers).includes(itemId), 'no price list ids are stored for display');
+      const none = (await call(`/api/review-requests/${plain.json!.data.request.id}`, { as: customer.session })).json!.data;
+      assert.equal(none.answers[0].price, null, 'an answer without a price stores none');
+
+      // A later price list change never rewrites what was submitted.
+      const item = (body: object) => call(`/api/admin/pricing/sections/${sectionId}/items/${itemId}`, { method: 'PATCH', as: owner.session, body });
+      assert.equal((await item({ amount: 9900 })).status, 200);
+      assert.equal((await call(`/api/review-requests/${pricedId}`, { as: customer.session })).json!.data.answers[0].price.amount, 8200);
+      await item({ amount: 8200 });
+    });
+  });
+
   describe('admin invitations and permissions', () => {
     let delegate: Awaited<ReturnType<typeof account>>;
     let other: Awaited<ReturnType<typeof account>>;

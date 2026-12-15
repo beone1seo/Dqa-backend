@@ -34,6 +34,12 @@ const optionSchema = new Schema(
     isActive: { type: Boolean, required: true, default: true },
     /** Instant message shown as soon as the customer picks this answer (empty = none). */
     blocks: { type: [blockSchema], default: [] },
+    /**
+     * Optional price of this answer: a reference to an "أسعارنا" item (its id only). The amount,
+     * currency, period and label are always read from the price list when the questionnaire is
+     * served, so the customer never sees a stale, hidden or deleted price. null = no price.
+     */
+    priceItem: { type: Schema.Types.ObjectId, default: null },
     action: {
       type: new Schema(
         {
@@ -149,6 +155,8 @@ export interface FlowOptionLean {
   order: number;
   isActive: boolean;
   blocks: FlowBlock[];
+  /** "أسعارنا" item of this answer (absent on answers saved before answer prices existed). */
+  priceItem?: Types.ObjectId | null;
   action: { type: FlowActionType; question?: Types.ObjectId | null; service?: Types.ObjectId | null };
 }
 export interface FlowQuestionLean {

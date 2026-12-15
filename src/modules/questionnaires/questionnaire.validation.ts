@@ -38,6 +38,11 @@ const option = z.strictObject({
   icon: z.enum(FLOW_ICONS, { error: 'أيقونة غير صالحة' }).optional(),
   isActive: z.boolean({ error: 'قيمة غير صالحة' }).optional(),
   blocks: blocks.optional(),
+  /**
+   * Price of this answer, chosen from "أسعارنا" (never an amount): an item id, null = no price,
+   * absent = keep the answer's current price (a new answer has none).
+   */
+  priceItemId: objectId.nullable().optional(),
   action,
 });
 

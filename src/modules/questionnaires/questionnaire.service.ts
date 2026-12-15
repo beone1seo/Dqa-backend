@@ -5,7 +5,7 @@ import { existingServiceIds, getPublicSlugPaths } from '../catalog/services.serv
 import { CONTACT_PREFERENCE_LABELS, CONTACT_PREFERENCES, type ContactPreference } from '../reviews/review.constants.js';
 import { FLOW_DEFAULTS, FLOW_LIMITS, type FlowActionType } from './questionnaire.constants.js';
 import { ServiceFlowModel, ServiceQuestionModel, type FlowBlock, type FlowOptionLean, type FlowQuestionLean, type ServiceFlowLean } from './questionnaire.model.js';
-import type { IndicativePrice } from '../pricing/indicative-price.js';
+import { listPriceOptions, resolveIndicativePrices, type IndicativePrice, type PriceOption } from '../pricing/indicative-price.js';
 import { adminPricingView, priceForAnswers, pricingConfigured, storedPricing } from './questionnaire-pricing.js';
 import type { AnswerInput, BlockInput, FlowOptionInput, PricingInput, QuestionInput, QuestionUpdateInput, SettingsInput } from './questionnaire.validation.js';
 
@@ -39,7 +39,19 @@ export interface PublicFlow {
     text: string;
     hint: string;
     stage: string;
-    options: { id: string; label: string; description: string; icon: string; blocks: FlowBlock[]; action: PublicFlowAction }[];
+    options: {
+      id: string;
+      label: string;
+      description: string;
+      icon: string;
+      blocks: FlowBlock[];
+      action: PublicFlowAction;
+      /**
+       * Price of this answer, read now from "أسعارنا" (null: the answer has no price, or its item is
+       * hidden, zero or deleted). Shown next to the answer once chosen; never a total.
+       */
+      price: IndicativePrice | null;
+    }[];
   }[];
   result: { title: string; text: string };
   actionLabel: string;
@@ -92,6 +104,10 @@ export async function getPublicFlow(serviceId: string): Promise<PublicFlow> {
     return { type: 'finish' };
   };
 
+  // Answer prices: one lookup for the whole flow, always from the current price list.
+  const prices = await resolveIndicativePrices(questions.flatMap((question) => question.options.filter((option) => option.isActive).map((option) => option.priceItem)));
+  const priceOf = (option: FlowOptionLean) => (option.priceItem ? (prices.get(option.priceItem.toString()) ?? null) : null);
+
   const start = flow?.startQuestion?.toString();
   const startQuestionId = start && ids.has(start) ? start : (questions[0]?._id.toString() ?? null);
   const methods = (flow?.contactMethods?.length ? flow.contactMethods : [...CONTACT_PREFERENCES]) as ContactPreference[];
@@ -114,6 +130,7 @@ export async function getPublicFlow(serviceId: string): Promise<PublicFlow> {
           icon: option.icon,
           blocks: (option.blocks ?? []).map(blockView),
           action: resolve(option, question._id.toString()),
+          price: priceOf(option),
         })),
     })),
     result: { title: flow?.resultTitle || FLOW_DEFAULTS.resultTitle, text: flow?.resultText || FLOW_DEFAULTS.resultText },
@@ -131,6 +148,8 @@ export interface AnswerSnapshot {
   question: string;
   answer: string;
   blocks: FlowBlock[];
+  /** The answer's price at submission (resolved from "أسعارنا"); absent when it had none. */
+  price?: IndicativePrice;
 }
 
 /**
@@ -166,7 +185,15 @@ function walkAnswers(flow: PublicFlow, answers: AnswerInput[]): AnswerSnapshot[]
     // This answer continues in another service: that service's own questionnaire is submitted instead.
     if (option.action.type === 'service') throw incomplete();
     visited.add(question.id);
-    snapshots.push({ questionId: oid(question.id), optionId: oid(option.id), stage: question.stage, question: question.text, answer: option.label, blocks: option.blocks });
+    snapshots.push({
+      questionId: oid(question.id),
+      optionId: oid(option.id),
+      stage: question.stage,
+      question: question.text,
+      answer: option.label,
+      blocks: option.blocks,
+      ...(option.price && { price: { ...option.price } }),
+    });
     // A question that was already answered ends the flow (same rule in the clients).
     current = option.action.type === 'question' && !visited.has(option.action.questionId) ? option.action.questionId : null;
   }
@@ -191,13 +218,27 @@ export async function indicativePriceFor(serviceId: string, answers: AnswerInput
 
 // ---------------------------------------------------------------- admin
 
-const optionView = (option: FlowOptionLean) => ({
+/**
+ * Dashboard view of an answer's price: the "أسعارنا" item it names now (label, section, amount),
+ * `available` false when customers would not see it (hidden, zero) and `missing` when the item
+ * was deleted. null = the answer has no price.
+ */
+function answerPriceView(id: Types.ObjectId | null | undefined, priceList: ReadonlyMap<string, PriceOption>) {
+  if (!id) return null;
+  const item = priceList.get(id.toString());
+  if (!item) return { itemId: id.toString(), label: '', section: '', amount: 0, currency: '', period: '', available: false, missing: true };
+  return { itemId: item.id, label: item.label, section: item.section, amount: item.amount, currency: item.currency, period: item.period, available: item.available, missing: false };
+}
+
+const optionView = (option: FlowOptionLean, priceList: ReadonlyMap<string, PriceOption>) => ({
   id: option._id.toString(),
   label: option.label,
   description: option.description ?? '',
   icon: option.icon,
   isActive: option.isActive,
   blocks: (option.blocks ?? []).map(blockView),
+  priceItemId: option.priceItem ? option.priceItem.toString() : null,
+  price: answerPriceView(option.priceItem, priceList),
   action: {
     type: (option.action?.type ?? 'finish') as FlowActionType,
     questionId: option.action?.type === 'question' && option.action.question ? option.action.question.toString() : null,
@@ -205,19 +246,19 @@ const optionView = (option: FlowOptionLean) => ({
   },
 });
 
-const questionView = (question: FlowQuestionLean) => ({
+const questionView = (question: FlowQuestionLean, priceList: ReadonlyMap<string, PriceOption>) => ({
   id: question._id.toString(),
   text: question.text,
   hint: question.hint ?? '',
   stage: question.stage ?? '',
   isActive: question.isActive,
-  options: sortOptions(question.options).map(optionView),
+  options: sortOptions(question.options).map((option) => optionView(option, priceList)),
   updatedAt: question.updatedAt.toISOString(),
 });
 export type AdminFlowQuestion = ReturnType<typeof questionView>;
 
 export interface FlowWarning {
-  kind: 'inactive' | 'no_questions' | 'no_start' | 'question_without_options' | 'option_target_missing' | 'question_unreachable';
+  kind: 'inactive' | 'no_questions' | 'no_start' | 'question_without_options' | 'option_target_missing' | 'question_unreachable' | 'option_price_unavailable';
   message: string;
   questionId?: string;
 }
@@ -307,6 +348,15 @@ function warningsOf(flow: { isActive: boolean; startQuestionId: string | null; i
       if ((type === 'question' && (!questionId || !ids.has(questionId))) || (type === 'service' && (!serviceId || !openServices.has(serviceId)))) {
         warnings.push({ kind: 'option_target_missing', message: `وجهة الإجابة «${option.label}» غير مفعّلة، ستنتهي الأسئلة عندها.`, questionId: question.id });
       }
+      if (option.price && !option.price.available) {
+        warnings.push({
+          kind: 'option_price_unavailable',
+          message: option.price.missing
+            ? `سعر الإجابة «${option.label}» حُذف من قائمة الأسعار، فلن يظهر لها سعر. اختر سعراً آخر أو أزل الربط.`
+            : `سعر الإجابة «${option.label}» («${option.price.label}») مخفي أو قيمته صفر في «أسعارنا»، فلن يظهر للعميل.`,
+          questionId: question.id,
+        });
+      }
     }
   }
 
@@ -332,7 +382,8 @@ export async function getAdminFlow(serviceId: string) {
     questionsOf(node._id, false),
     getPublicSlugPaths(),
   ]);
-  const questions = sortQuestions(stored).map(questionView);
+  const priceList = new Map((await listPriceOptions()).map((item) => [item.id, item]));
+  const questions = sortQuestions(stored).map((question) => questionView(question, priceList));
   const settings = {
     isActive: flow?.isActive ?? true,
     intro: (flow?.intro ?? []).map(blockView),
@@ -390,7 +441,7 @@ export async function updateSettings(serviceId: string, input: SettingsInput) {
 }
 
 /** Checks every destination and turns the answers into their stored form (array order = display order). */
-async function storedOptions(service: Types.ObjectId, options: readonly FlowOptionInput[], ownId: string | null) {
+async function storedOptions(service: Types.ObjectId, options: readonly FlowOptionInput[], ownId: string | null, current: readonly FlowOptionLean[] = []) {
   const questionIds = options.flatMap((option) => (option.action.type === 'question' ? [option.action.questionId] : []));
   const serviceIds = options.flatMap((option) => (option.action.type === 'service' ? [option.action.serviceId] : []));
   const [questions, services] = await Promise.all([
@@ -399,6 +450,7 @@ async function storedOptions(service: Types.ObjectId, options: readonly FlowOpti
   ]);
   const known = new Set(questions.map((question) => question._id.toString()));
   const errors: Record<string, string> = {};
+  const prices = await answerPrices(options, current, errors);
   options.forEach((option, index) => {
     const action = option.action;
     if (action.type === 'question') {
@@ -419,12 +471,38 @@ async function storedOptions(service: Types.ObjectId, options: readonly FlowOpti
     order,
     isActive: option.isActive ?? true,
     blocks: (option.blocks ?? []).map(storedBlock),
+    priceItem: prices[order] ?? null,
     action: {
       type: option.action.type,
       question: option.action.type === 'question' ? oid(option.action.questionId) : null,
       service: option.action.type === 'service' ? oid(option.action.serviceId) : null,
     },
   }));
+}
+
+/**
+ * The "أسعارنا" item of each answer (array index -> id or null), checked against the price list:
+ *  - absent `priceItemId` keeps the answer's current price (a new answer has none); null removes it;
+ *  - a newly chosen price must exist and be visible to customers (active item and section, amount
+ *    above zero): only real prices are linked, the amount is never typed in the Dashboard;
+ *  - an unchanged price that was hidden later stays linked (it shows nothing until it is visible
+ *    again, and the Dashboard warns), but one deleted from the price list must be removed or
+ *    replaced.
+ */
+async function answerPrices(options: readonly FlowOptionInput[], current: readonly FlowOptionLean[], errors: Record<string, string>): Promise<(Types.ObjectId | null)[]> {
+  const currentOf = new Map(current.map((option) => [option._id.toString(), option.priceItem ? option.priceItem.toString() : null]));
+  const wanted = options.map((option) => (option.priceItemId !== undefined ? option.priceItemId : option.id ? (currentOf.get(option.id) ?? null) : null));
+  if (!wanted.some(Boolean)) return wanted.map(() => null);
+  const priceList = new Map((await listPriceOptions()).map((item) => [item.id, item]));
+  return wanted.map((itemId, index) => {
+    if (!itemId) return null;
+    const item = priceList.get(itemId);
+    const option = options[index];
+    const unchanged = Boolean(option?.id) && currentOf.get(option!.id!) === itemId;
+    if (!item) errors[`options.${index}.priceItemId`] = 'السعر المختار غير موجود في قائمة الأسعار، اختر سعراً آخر أو أزل الربط';
+    else if (!item.available && !unchanged) errors[`options.${index}.priceItemId`] = 'السعر المختار مخفي أو قيمته صفر في «أسعارنا»؛ فعّله أو اختر سعراً آخر';
+    return oid(itemId);
+  });
 }
 
 export async function createQuestion(serviceId: string, input: QuestionInput) {
@@ -453,7 +531,10 @@ export async function updateQuestion(serviceId: string, questionId: string, inpu
   if (!(await ServiceQuestionModel.exists(scope))) throw questionNotFound();
   const { options, ...fields } = input;
   const set: Record<string, unknown> = defined(fields);
-  if (options) set.options = await storedOptions(scope.service, options, questionId);
+  if (options) {
+    const current = (await ServiceQuestionModel.findOne(scope, { options: 1 }).lean()) as unknown as Pick<FlowQuestionLean, 'options'> | null;
+    set.options = await storedOptions(scope.service, options, questionId, current?.options ?? []);
+  }
   const saved = await ServiceQuestionModel.findOneAndUpdate(scope, { $set: set }, { runValidators: true, projection: { _id: 1 } }).lean();
   if (!saved) throw questionNotFound();
   return getAdminFlow(serviceId);

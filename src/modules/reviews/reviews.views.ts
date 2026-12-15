@@ -94,6 +94,10 @@ export const answersView = (answers: ReviewRequest['answers'] | undefined) =>
     question: answer.question,
     answer: answer.answer,
     blocks: (answer.blocks ?? []).map((block) => ({ tone: block.tone, title: block.title ?? '', text: block.text ?? '', items: [...(block.items ?? [])] })),
+    /** The answer's price when the request was submitted (null: none). */
+    price: answer.price && Number(answer.price.amount) > 0
+      ? { amount: answer.price.amount, currency: answer.price.currency ?? '', period: answer.price.period ?? '', label: answer.price.label ?? '', note: answer.price.note ?? '' }
+      : null,
   }));
 
 /** A hydrated or lean message (lean Map fields are plain objects). */

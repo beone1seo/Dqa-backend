@@ -86,6 +86,24 @@ const answerSchema = new Schema(
       ],
       default: [],
     },
+    /**
+     * Price of the chosen answer as the customer saw it when submitting (from "أسعارنا"). A copy,
+     * like the texts above: later price list changes never rewrite a submitted request. Absent =
+     * the answer had no price (or the request predates answer prices).
+     */
+    price: {
+      type: new Schema(
+        {
+          amount: { type: Number, required: true, min: 0 },
+          currency: { type: String, default: '' },
+          period: { type: String, default: '' },
+          label: { type: String, default: '' },
+          note: { type: String, default: '' },
+        },
+        { _id: false, strict: 'throw' },
+      ),
+      default: undefined,
+    },
   },
   { _id: false, strict: 'throw' },
 );

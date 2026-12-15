@@ -256,7 +256,8 @@ describe('service questionnaires', () => {
 
       // Edited from the Dashboard (the editor sends the question's answers): saved and shown to customers.
       const payload = (texts: string[]) => ({
-        options: detail.questions[0].options.map(({ action, ...item }: any) => ({
+        // `price` is the read-only view of `priceItemId` (the editor never sends it back).
+        options: detail.questions[0].options.map(({ action, price: _price, ...item }: any) => ({
           ...item,
           blocks: item.id === shown.id ? [...item.blocks.slice(0, 2), ...asBoxes(texts), ...item.blocks.slice(4)] : item.blocks,
           action: { type: action.type, ...(action.questionId && { questionId: action.questionId }), ...(action.serviceId && { serviceId: action.serviceId }) },
