@@ -61,7 +61,7 @@ webpush.sendNotification = (async (subscription: { endpoint: string }, payload?:
   return { statusCode: 201, body: '', headers: {} };
 }) as typeof webpush.sendNotification;
 
-type ExpoMessage = { to: string; title: string; body: string; data: Record<string, unknown> };
+type ExpoMessage = { to: string; title: string; body: string; channelId?: string; priority?: string; data: Record<string, unknown> };
 const expoCalls: ExpoMessage[] = [];
 const deadTokens = new Set<string>();
 const realFetch = globalThis.fetch;
@@ -459,6 +459,9 @@ describe('push delivery', () => {
     assert.deepEqual(expoCalls.map((m) => m.to).sort(), ['ExponentPushToken[aliveToken123456]', 'ExponentPushToken[deadToken1234567]']);
     assert.equal(expoCalls[0]!.data.notificationId, result.status === 'created' ? result.id : '');
     assert.equal(expoCalls[0]!.data.destination, 'notifications');
+    // Android: the app's high-importance channel, high FCM priority, Arabic laid out right-to-left.
+    assert.deepEqual([expoCalls[0]!.channelId, expoCalls[0]!.priority], ['default', 'high']);
+    assert.ok(expoCalls[0]!.title.startsWith('\u200F') && expoCalls[0]!.body.startsWith('\u200F'));
     assert.deepEqual(webCalls.map((c) => c.endpoint), ['https://push.example.com/send/alive']);
     assert.equal(webCalls[0]!.payload.notificationId, result.status === 'created' ? result.id : '');
     assert.equal(webCalls[0]!.payload.url, undefined, 'no URL is sent');

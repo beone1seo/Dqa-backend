@@ -90,6 +90,16 @@ async function deliverWeb(items: { target: PushTarget; message: PushMessage }[])
 
 type ExpoTicket = { status: 'ok' | 'error'; details?: { error?: string } };
 
+/**
+ * Arabic text of a system notification, laid out right-to-left on every phone: Android takes a
+ * line's direction from its first strong letter, so a title starting with Latin text ("DQA ...") or a
+ * link would otherwise be laid out left-to-right. An invisible RIGHT-TO-LEFT MARK fixes the direction;
+ * a text without Arabic, or already marked, is left as it is.
+ */
+export function rtlText(text: string): string {
+  return /[\u0600-\u06FF]/.test(text) && !text.startsWith('\u200F') ? `\u200F${text}` : text;
+}
+
 async function deliverExpo(items: { target: PushTarget; message: PushMessage }[]): Promise<PushOutcome[]> {
   const outcomes: PushOutcome[] = new Array(items.length).fill('failed');
   for (let start = 0; start < items.length; start += EXPO_BATCH) {
@@ -101,10 +111,13 @@ async function deliverExpo(items: { target: PushTarget; message: PushMessage }[]
         body: JSON.stringify(
           batch.map(({ target, message }) => ({
             to: target.key,
-            title: message.title,
-            body: message.body,
+            title: rtlText(message.title),
+            body: rtlText(message.body),
             sound: 'default',
+            // The app's high-importance channel (banner, sound, vibration); delivered at once, also
+            // while the phone is idle (FCM high priority).
             channelId: 'default',
+            priority: 'high',
             data: message.data ?? {},
           })),
         ),
