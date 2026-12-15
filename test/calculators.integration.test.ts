@@ -40,7 +40,8 @@ const { createApp } = await import('../src/app.js');
 const { connectDatabase } = await import('../src/config/database.js');
 const { UserModel } = await import('../src/modules/users/user.model.js');
 const models = await import('../src/modules/calculators/calculator.model.js');
-const { applyFormulaSource, ensureInitialCalculators } = await import('../src/modules/calculators/calculator-seed.js');
+const { applyFormulaSource, ensureInitialCalculators, fixStoredSpelling } = await import('../src/modules/calculators/calculator-seed.js');
+const { fixSpelling, seedTool } = await import('../src/modules/calculators/initial-calculators.js');
 const { WORKBOOK_ADVISORS, WORKBOOK_TEXTS } = await import('../src/modules/calculators/workbook-data.js');
 
 let baseUrl = '';
@@ -248,10 +249,51 @@ describe('calculators', () => {
           assert.equal(data.pending, false, `${advisor.key} ${JSON.stringify(outcome.answers)} is not pending`);
           ['recommendation', 'fee', 'documents'].forEach((field, index) => {
             assert.equal(data[field].status, 'approved');
-            assert.equal(data[field].text, WORKBOOK_TEXTS[outcome.formula[index]!], `${advisor.key} ${field} = formula output`);
+            assert.equal(data[field].text, fixSpelling(WORKBOOK_TEXTS[outcome.formula[index]!]!), `${advisor.key} ${field} = formula output`);
           });
         }
       }
+    });
+
+    it('writes "مقاولات" correctly (the workbook spells it "مقاوالت") and corrects a database seeded before', async () => {
+      const WRONG = 'مقاوالت';
+      const RIGHT = 'مقاولات';
+      assert.ok(WORKBOOK_TEXTS.some((text) => text.includes(WRONG)), 'the workbook extraction keeps the original spelling');
+      const stored = async () => JSON.stringify([await models.CalculatorToolModel.find({}).lean(), await models.CalculatorOutcomeModel.find({}).lean()]);
+      assert.ok(!(await stored()).includes(WRONG), 'nothing is seeded with the misspelling');
+      assert.equal(seedTool('withholding-tax')!.config.options[0].label, `توريدات و${RIGHT} (1%)`);
+
+      // A database seeded before the correction: misspelled labels, drafts and advisor outputs.
+      let field: 'recommendation' | 'fee' | 'documents' = 'recommendation';
+      let outcome = null;
+      for (const name of ['recommendation', 'documents', 'fee'] as const) {
+        outcome = await models.CalculatorOutcomeModel.findOne({ [`${name}.formula`]: { $regex: RIGHT }, [`${name}.approved`]: { $regex: RIGHT } }).lean();
+        if (outcome) {
+          field = name;
+          break;
+        }
+      }
+      assert.ok(outcome, 'an advisor output mentions مقاولات');
+      const misspell = (text: string) => text.replaceAll(RIGHT, WRONG);
+      const tools = models.CalculatorToolModel.collection;
+      const vat = (await tools.findOne({ key: 'vat' }))!;
+      const options = vat.config.options.map((option: { label: string }) => ({ ...option, label: misspell(option.label) }));
+      await tools.updateOne({ key: 'vat' }, { $set: { 'config.options': options, draft: { options } } });
+      await models.CalculatorOutcomeModel.collection.updateOne(
+        { _id: outcome!._id },
+        { $set: { [`${field}.formula`]: misspell(outcome![field].formula!), [`${field}.approved`]: misspell(outcome![field].approved!) } },
+      );
+      assert.ok((await stored()).includes(WRONG));
+
+      assert.equal(await fixStoredSpelling(), 2);
+      assert.ok(!(await stored()).includes(WRONG), 'every stored text is corrected');
+      const after = (await tools.findOne({ key: 'vat' }))!;
+      assert.deepEqual(after.config.options, vat.config.options, 'labels corrected; ids and rates unchanged');
+      assert.deepEqual(after.draft, { options: vat.config.options });
+      const fixed = (await models.CalculatorOutcomeModel.findById(outcome!._id).lean())!;
+      assert.deepEqual(fixed, outcome, 'the advisor output is exactly as seeded again');
+      assert.equal(await fixStoredSpelling(), 0, 'nothing left to change on the next start');
+      await tools.updateOne({ key: 'vat' }, { $set: { draft: vat.draft ?? null } });
     });
 
     it('refuses incomplete or unknown answers', async () => {

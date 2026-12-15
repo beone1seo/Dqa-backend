@@ -11,7 +11,19 @@ import { WORKBOOK_ADVISORS, WORKBOOK_CALENDAR, WORKBOOK_COMPARISON, WORKBOOK_STA
  *  - Form 41 / VAT options: the dropdown lists of حاسبة الضرائب المبسطة!B6 / B13 and the rates of
  *    B7 / B14;
  *  - advisors: questions, options and both sources of every output (workbook-data.ts, generated).
+ *
+ * The workbook writes "مقاولات" as "مقاوالت"; every text taken from it is corrected (`fixSpelling`),
+ * so neither a new database nor a restore brings the misspelling back. Only the Excel formulas kept
+ * as a reference (`sourceFormulas`) stay exactly as in the file.
  */
+
+/** Spelling corrections of the workbook's texts: [as written in the file, correct]. */
+const SPELLING_FIXES: readonly (readonly [string, string])[] = [['مقاوالت', 'مقاولات']];
+
+export const fixSpelling = (text: string) => SPELLING_FIXES.reduce((value, [wrong, right]) => value.replaceAll(wrong, right), text);
+
+/** True when a text still has one of the workbook's misspellings. */
+export const hasMisspelling = (text: string) => SPELLING_FIXES.some(([wrong]) => text.includes(wrong));
 
 const clean = (label: string) => label.replace(/^\s*(\d+\.|ثانياً:|أولاً:)\s*/, '').replace(/\s*:\s*$/, '').trim();
 
@@ -96,7 +108,7 @@ const TAX_TOOLS: SeedTool[] = [
     config: {
       threshold: 300,
       options: [
-        { id: 'supplies', label: 'توريدات ومقاوالت (1%)', rate: 0.01, appliesThreshold: true },
+        { id: 'supplies', label: 'توريدات ومقاولات (1%)', rate: 0.01, appliesThreshold: true },
         { id: 'services', label: 'خدمات (3%)', rate: 0.03, appliesThreshold: true },
         { id: 'professional', label: 'مهن حرة وعمولات (5%)', rate: 0.05, appliesThreshold: false },
         { id: 'exempt', label: 'معفى (قانون 6 لسنة 2025)', rate: 0, appliesThreshold: false },
@@ -107,7 +119,7 @@ const TAX_TOOLS: SeedTool[] = [
       'نص سؤال نوع التعامل في الملف ("اكتب: توريدات / خدمات / مهن حرة") لا يطابق خيارات القائمة.',
       'في الملف تعطي أي قيمة غير موجودة في القائمة نسبة 3%؛ هنا تُرفض القيم غير الموجودة في القائمة.',
       'حد 300 جنيه لا يُطبق على المهن الحرة والعمولات (5% أياً كانت القيمة) ولا على المعفى، كما في الملف.',
-      'كلمة "مقاوالت" مكتوبة هكذا في الملف (الصحيح "مقاولات").',
+      'كلمة "مقاولات" مكتوبة في الملف "مقاوالت"، وصُححت هنا.',
     ],
   },
   {
@@ -126,7 +138,7 @@ const TAX_TOOLS: SeedTool[] = [
     },
     config: {
       options: [
-        { id: 'general', label: 'السعر العام والمقاوالت والتشييد (14%)', rate: 0.14 },
+        { id: 'general', label: 'السعر العام والمقاولات والتشييد (14%)', rate: 0.14 },
         { id: 'table', label: 'خدمات مهنية واستشارية - جدول (10%)', rate: 0.1 },
         { id: 'machinery', label: 'آلات ومعدات إنتاجية (5%)', rate: 0.05 },
         { id: 'zero', label: 'تصدير للخارج / معفى قانوناً (0%)', rate: 0 },
@@ -205,15 +217,17 @@ const ADVISOR_TOOLS: SeedTool[] = WORKBOOK_ADVISORS.map((advisor) => ({
   key: advisor.key,
   page: 'advisor',
   kind: 'advisor',
-  title: advisor.title,
-  description: advisor.description,
+  title: fixSpelling(advisor.title),
+  description: fixSpelling(advisor.description),
   icon: advisor.icon,
   texts: {
-    recommendationLabel: advisor.outputLabels.recommendation,
-    feeLabel: advisor.outputLabels.fee,
-    documentsLabel: advisor.outputLabels.documents,
+    recommendationLabel: fixSpelling(advisor.outputLabels.recommendation),
+    feeLabel: fixSpelling(advisor.outputLabels.fee),
+    documentsLabel: fixSpelling(advisor.outputLabels.documents),
   },
-  config: { questions: advisor.questions.map((q) => ({ id: q.id, label: q.label, options: q.options.map((o) => ({ ...o })) })) },
+  config: {
+    questions: advisor.questions.map((q) => ({ id: q.id, label: fixSpelling(q.label), options: q.options.map((o) => ({ ...o, label: fixSpelling(o.label) })) })),
+  },
   sourceFormulas: advisor.sourceFormulas,
   reviewNotes: [FORMULA_DECISION_NOTE, ...(ADVISOR_NOTES[advisor.key] ?? []).map((note) => `مرجع تاريخي: ${note}`)],
 }));
@@ -266,8 +280,8 @@ export function seedOutcomes(toolKey: string) {
     tableRow: outcome.tableRow,
     values: (['recommendation', 'fee', 'documents'] as const).map((field, index) => ({
       field,
-      formula: WORKBOOK_TEXTS[outcome.formula[index] ?? -1] ?? '',
-      table: WORKBOOK_TEXTS[outcome.table[index] ?? -1] ?? '',
+      formula: fixSpelling(WORKBOOK_TEXTS[outcome.formula[index] ?? -1] ?? ''),
+      table: fixSpelling(WORKBOOK_TEXTS[outcome.table[index] ?? -1] ?? ''),
     })),
   }));
 }

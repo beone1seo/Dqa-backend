@@ -9,7 +9,7 @@ import {
   OUTCOME_FIELDS,
   type OutcomeField,
 } from './calculator.model.js';
-import { SEED_PAGES, SEED_SETTINGS, SEED_TOOLS, seedOutcomes } from './initial-calculators.js';
+import { fixSpelling, hasMisspelling, SEED_PAGES, SEED_SETTINGS, SEED_TOOLS, seedOutcomes } from './initial-calculators.js';
 
 const log = createLogger('calculator-seed');
 
@@ -123,11 +123,50 @@ export async function applyFormulaSource(): Promise<number> {
   return resolved;
 }
 
+/** A stored value with the workbook's spelling corrected in every text (ids and dates kept as they are). */
+function correctedValue(value: unknown): unknown {
+  if (typeof value === 'string') return fixSpelling(value);
+  if (Array.isArray(value)) return value.map(correctedValue);
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, correctedValue(entry)]));
+  }
+  return value;
+}
+
+const hasMisspelledText = (value: unknown): boolean =>
+  typeof value === 'string' ? hasMisspelling(value) : Array.isArray(value) ? value.some(hasMisspelledText) : value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype ? Object.values(value).some(hasMisspelledText) : false;
+
+/**
+ * Corrects the workbook's misspellings ("مقاوالت" -> "مقاولات") in the calculators already stored:
+ * titles, labels, options, drafts and advisor outputs. Only the misspelled words change; everything
+ * else (ids, rates, answers, fee overrides, dates, an admin's own wording) is left as it is, and
+ * customers' requests are not touched. Safe on every start: a corrected database has nothing left
+ * to change. Returns the number of documents corrected.
+ */
+export async function fixStoredSpelling(): Promise<number> {
+  let fixed = 0;
+  for (const collection of [CalculatorToolModel.collection, CalculatorOutcomeModel.collection]) {
+    for await (const doc of collection.find({})) {
+      const changes: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(doc)) {
+        if (key !== '_id' && hasMisspelledText(value)) changes[key] = correctedValue(value);
+      }
+      if (!Object.keys(changes).length) continue;
+      // Only while the document is as it was read: an admin's save at the same moment wins.
+      const { modifiedCount } = await collection.updateOne({ _id: doc._id, updatedAt: doc.updatedAt }, { $set: changes });
+      fixed += modifiedCount;
+    }
+  }
+  if (fixed) log.info('Calculator spelling corrected', { documents: fixed });
+  return fixed;
+}
+
 /** Startup wrapper: a failure is logged and never stops the API. */
 export async function ensureInitialCalculatorsOnStartup(): Promise<void> {
   try {
     await ensureInitialCalculators();
     await applyFormulaSource();
+    await fixStoredSpelling();
   } catch (error) {
     log.error('Could not initialize the calculators', { error: serializeError(error) });
   }

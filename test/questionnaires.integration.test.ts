@@ -193,6 +193,41 @@ describe('service questionnaires', () => {
       assert.deepEqual(uncovered.map((item: any) => item.title), []);
     });
 
+    it('company formation has the suspension / liquidation path, once, as its fourth path', async () => {
+      const parent = await ServiceModel.findOne({ slug: 'company-formation' }).lean();
+      const children = await ServiceModel.find({ parent: parent!._id }).sort({ order: 1 }).lean();
+      assert.deepEqual(
+        children.map((child) => child.slug),
+        ['new-company', 'amend-company', 'licenses-registers', 'suspend-or-liquidate'],
+      );
+      const fourth = children[3]!;
+      assert.equal(fourth.title, 'إيقاف النشاط مؤقتاً أو تصفية الشركة نهائياً');
+      assert.equal(fourth.bookingAction, 'احجز إجراءات التصفية أو إيقاف النشاط مع مكتب دقة');
+      assert.equal(await ServiceModel.countDocuments({ title: fourth.title }), 1, 'no duplicate path');
+
+      const flow = await flowOf('suspend-or-liquidate');
+      assert.equal(flow.available, true);
+      assert.equal(flow.questions.length, 1, 'one main question');
+      const [question] = flow.questions;
+      assert.equal(question.text, 'ما هو الإجراء المطلوب لإغلاق أو إيقاف شركتك؟');
+      assert.deepEqual(
+        question.options.map((option: any) => option.label),
+        [
+          'إيقاف النشاط مؤقتاً (تجميد الملف الضريبي والتأميني)',
+          'غلق وشطب منشأة فردية أو نشاط مهني نهائياً',
+          'تصفية شركة أموال (ذ.م.م / شخص واحد / مساهمة) أو شركة أشخاص',
+        ],
+      );
+      const texts = question.options.map((option: any) => JSON.stringify(option.blocks));
+      assert.match(texts[0], /خلال 30 يوماً من تاريخ التوقف الفعلي \(بحد أقصى سنة قابلة للتجديد\)/);
+      assert.match(texts[1], /استمارة 6 لصاحب العمل والعاملين/);
+      assert.match(texts[2], /تمر التصفية بمرحلتين قانونيتين/);
+      assert.match(texts[2], /وضع الشركة تحت التصفية: عقد جمعية عامة غير عادية لتعيين مصفٍ قانوني/);
+      assert.match(texts[2], /إنهاء التصفية والشطب: إعداد المركز المالي النهائي للتصفية من المحاسب القانوني/);
+      // Every answer ends the questionnaire with its result (then the one booking action of the path).
+      assert.ok(question.options.every((option: any) => option.action.type === 'finish'));
+    });
+
     it('never restores or overwrites what an admin changed', async () => {
       const flow = await flowOf('vat');
       await ServiceQuestionModel.deleteOne({ _id: flow.questions[0].id });
