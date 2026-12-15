@@ -467,6 +467,42 @@ describe('indicative prices and admin access', () => {
       assert.equal(duplicate.json!.code, 'INVITATION_PENDING');
     });
 
+    it('searches registered accounts by any part of the email, on the server', async () => {
+      const search = (query: unknown, as: Session = owner.session) => call('/api/admin/access/search', { as, body: { query } });
+      const middle = await search('legat');
+      assert.equal(middle.status, 200, middle.text);
+      assert.deepEqual(
+        middle.json!.data.accounts.map((item: any) => item.account.email),
+        ['delegate@example.com'],
+        'matches in the middle of the address, not only from the start',
+      );
+      const found = middle.json!.data.accounts[0];
+      assert.equal(found.pendingInvitation, true, 'an account with a pending invitation is flagged');
+      assert.equal(found.membership, null);
+      assert.equal(found.account.verified, true);
+      assert.deepEqual(Object.keys(found.account).sort(), ['email', 'id', 'name', 'verified'], 'nothing else of the account is exposed');
+
+      const many = await search('EXAMPLE.com');
+      assert.ok(many.json!.data.accounts.length >= 4, 'case-insensitive');
+      const self = many.json!.data.accounts.find((item: any) => item.account.email === owner.email);
+      assert.equal(self.self, true);
+      assert.equal(self.membership, 'active', 'already an administrator');
+      assert.equal(many.json!.data.accounts.find((item: any) => item.account.email === other.email).pendingInvitation, false);
+
+      const none = await search('no-such-address-zz');
+      assert.equal(none.status, 200);
+      assert.deepEqual(none.json!.data, { accounts: [], hasMore: false });
+      assert.deepEqual((await search('.*')).json!.data.accounts, [], 'the query is literal text, never a pattern');
+
+      assert.equal((await search('a')).status, 422, 'two characters at least');
+      assert.equal((await search('ab cd')).status, 422, 'no spaces');
+      assert.equal((await search('')).status, 422);
+      assert.equal((await search(12)).status, 422);
+      assert.equal((await call('/api/admin/access/search', { as: owner.session, body: { query: 'del', extra: 1 } })).status, 400, 'strict input');
+      assert.equal((await search('del', customer.session)).status, 403, 'customers cannot search accounts');
+      assert.equal((await search('del', null)).status, 401);
+    });
+
     it('delivers the invitation in the app inbox with a single-use reference stored hashed', async () => {
       const notification = await eventually(() => NotificationModel.findOne({ user: delegate.userId, type: 'admin_invitation' }).lean(), 'invitation notification');
       assert.equal(notification.destination?.screen, 'admin-invitation');

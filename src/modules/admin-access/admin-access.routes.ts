@@ -9,6 +9,7 @@ import { ApiResponse } from '../../utils/ApiResponse.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import * as service from './admin-access.service.js';
 import {
+  accountSearchSchema,
   idParamsSchema,
   invitationParamsSchema,
   invitationsQuerySchema,
@@ -89,6 +90,13 @@ adminAccessRouter.post(
   validateBody(lookupSchema),
   asyncHandler(async (req: Request, res: Response) => {
     ApiResponse.success(res, await service.lookupAccount(getAdminAccessOf(res), (req.body as { email: string }).email));
+  }),
+);
+adminAccessRouter.post(
+  '/access/search',
+  validateBody(accountSearchSchema),
+  asyncHandler(async (req: Request, res: Response) => {
+    ApiResponse.success(res, await service.searchAccounts(getAdminAccessOf(res), (req.body as { query: string }).query));
   }),
 );
 adminAccessRouter.get(

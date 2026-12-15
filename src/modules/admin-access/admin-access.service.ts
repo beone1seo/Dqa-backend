@@ -90,6 +90,50 @@ async function expireInvitations(filter: Record<string, unknown> = {}) {
   await AdminInvitationModel.updateMany({ ...filter, status: 'pending', expiresAt: { $lte: new Date() } }, { $set: { status: 'expired' } });
 }
 
+const SEARCH_LIMIT = 20;
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Registered accounts whose email contains `query` anywhere (case-insensitive, literal text: the
+ * query is escaped, never used as a pattern). At most SEARCH_LIMIT matches; each one says whether
+ * it can be invited (the invitation itself re-checks everything in createInvitation).
+ */
+export async function searchAccounts(actor: AdminAccess, query: string) {
+  const term = query.trim().toLowerCase();
+  const users = await UserModel.find(
+    { email: { $regex: escapeRegex(term) } },
+    { firstName: 1, secondName: 1, thirdName: 1, email: 1, isEmailVerified: 1, role: 1 },
+  )
+    .sort({ email: 1 })
+    .limit(SEARCH_LIMIT + 1)
+    .lean();
+  const page = users.slice(0, SEARCH_LIMIT);
+  const ids = page.map((user) => user._id);
+  if (ids.length) await expireInvitations({ user: { $in: ids } });
+  const [memberships, pending] = await Promise.all([
+    AdminMembershipModel.find({ user: { $in: ids } }, { user: 1, status: 1 }).lean(),
+    AdminInvitationModel.find({ user: { $in: ids }, status: 'pending' }, { user: 1 }).lean(),
+  ]);
+  const membershipOf = new Map(memberships.map((m) => [m.user.toString(), m.status as string]));
+  const pendingOf = new Set(pending.map((invitation) => invitation.user.toString()));
+  return {
+    accounts: page.map((user) => {
+      const id = user._id.toString();
+      const status = membershipOf.get(id);
+      // Active or inactive members can't be invited (createInvitation refuses both); a legacy
+      // administrator without membership counts as active.
+      const membership = status === 'active' || status === 'inactive' ? status : user.role === 'admin' && !status ? 'active' : null;
+      return {
+        account: { id, name: fullName(user), email: user.email, verified: Boolean(user.isEmailVerified) },
+        self: id === actor.userId,
+        membership,
+        pendingInvitation: pendingOf.has(id),
+      };
+    }),
+    hasMore: users.length > SEARCH_LIMIT,
+  };
+}
+
 /** An account before inviting it (the Dashboard shows who will be invited). */
 export async function lookupAccount(actor: AdminAccess, email: string) {
   const user = await existingAccount(email);
@@ -523,8 +567,6 @@ export async function deleteRole(id: string) {
 }
 
 // ---------------------------------------------------------------- Logs (read-only)
-
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Start of a calendar day in Egypt time (the Dashboard's dates), with the day's real UTC offset. */
 function dayStart(date: string): Date {

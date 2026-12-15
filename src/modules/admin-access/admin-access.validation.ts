@@ -17,6 +17,15 @@ const accessFields = {
 
 export const idParamsSchema = z.strictObject({ id: objectId });
 export const lookupSchema = z.strictObject({ email });
+/** Part of an email (matched anywhere in the address): 2+ characters, no spaces. */
+export const accountSearchSchema = z.strictObject({
+  query: z
+    .string({ error: 'اكتب جزءاً من البريد الإلكتروني' })
+    .trim()
+    .min(2, 'اكتب حرفين على الأقل من البريد الإلكتروني')
+    .max(254, 'النص طويل جداً')
+    .regex(/^\S+$/, 'البريد الإلكتروني لا يحتوي على مسافات'),
+});
 export const inviteSchema = z.strictObject({ email, ...accessFields });
 export const updateAdminSchema = z
   .strictObject({ ...accessFields, isOwner: z.boolean({ error: 'قيمة غير صالحة' }).optional() })

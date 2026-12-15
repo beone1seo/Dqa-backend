@@ -212,6 +212,7 @@ export const ADMIN_POLICY: readonly PolicyRule[] = [
   // Administrators and invitations: the service also limits a delegated administrator to its own
   // permissions and never lets anyone act on an owner or on themselves (admin-access.service.ts).
   r('POST', '/access/lookup', { page: 'admins', action: 'create' }),
+  r('POST', '/access/search', { page: 'admins', action: 'create' }),
   r('POST', '/access/invitations', { page: 'admins', action: 'create' }),
   r('POST', `/access/invitations/${ID}/revoke`, { page: 'admins', action: 'delete' }),
   r('PATCH', `/access/admins/${ID}`, { page: 'admins', action: 'edit' }),
