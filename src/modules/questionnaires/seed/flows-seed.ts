@@ -3,6 +3,7 @@ import { createLogger, serializeError } from '../../../utils/logger.js';
 import { ServiceModel } from '../../catalog/service.model.js';
 import { DEFAULT_SERVICE_ICON, isServiceIcon } from '../../catalog/service-icons.js';
 import { PricingSectionModel } from '../../pricing/pricing.model.js';
+import { SlugRedirectModel } from '../../slugs/slug-redirect.model.js';
 import { ServiceFlowModel, ServiceQuestionModel, type FlowBlock, type FlowQuestionLean } from '../questionnaire.model.js';
 import { ACCOUNTING_FLOWS } from './accounting-flows.js';
 import { FLOW_LIMITS } from '../questionnaire.constants.js';
@@ -22,7 +23,9 @@ import { TAX_INSPECTION_FLOWS, TAX_INSPECTION_SUB_SERVICES } from './tax-inspect
  *  - a service that already has a questionnaire, and a sub-service or price section that already
  *    exists, are left as they are;
  *  - existing services, prices and customers are never modified; an existing question only ever gains
- *    the message boxes of a later notice (`SeedNotice`), once, next to the text they belong to.
+ *    the message boxes of a later notice (`SeedNotice`), once, next to the text they belong to;
+ *  - a service is found by its slug in the reference file even after an admin changed it in the
+ *    Dashboard (through the old-address table, `seedService`).
  */
 
 const log = createLogger('questionnaire-seed');
@@ -55,10 +58,27 @@ async function once(key: string, action: () => Promise<'imported' | 'kept' | 'mi
   return outcome;
 }
 
+/**
+ * The service that has, or had, `slug` (the reference file's slug). A slug an admin changed in the
+ * Dashboard is found through its old address (`slug_redirects`: "/services/.../<slug>" -> the
+ * service's id): the content still goes to that service, under its new address. An old slug that
+ * belonged to more than one service is ambiguous: nothing is returned (nothing is imported for it).
+ */
+export async function seedService(slug: string) {
+  const current = await ServiceModel.findOne({ slug }, { _id: 1, ancestors: 1 }).lean();
+  if (current) return current;
+  const escaped = slug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const redirects = await SlugRedirectModel.find({ kind: 'service', fromPath: { $regex: `/${escaped}$` } }, { target: 1 }).lean();
+  const targets = [...new Set(redirects.map((redirect) => redirect.target.toString()))];
+  if (targets.length !== 1) return null;
+  return ServiceModel.findById(targets[0], { _id: 1, ancestors: 1 }).lean();
+}
+
 async function importSubService({ parent: parentSlug, service }: SeedSubService) {
-  const parent = await ServiceModel.findOne({ slug: parentSlug }, { ancestors: 1 }).lean();
+  const parent = await seedService(parentSlug);
   if (!parent) return 'missing' as const;
-  if (await ServiceModel.exists({ $or: [{ slug: service.slug }, { parent: parent._id, title: service.title }] })) return 'kept' as const;
+  // Already there (also renamed, or added by an admin under the same title): never a second copy.
+  if ((await seedService(service.slug)) || (await ServiceModel.exists({ parent: parent._id, title: service.title }))) return 'kept' as const;
   const last = await ServiceModel.findOne({ parent: parent._id }, { order: 1 }).sort({ order: -1 }).lean();
   await ServiceModel.create({
     ...service,
@@ -72,7 +92,7 @@ async function importSubService({ parent: parentSlug, service }: SeedSubService)
 }
 
 async function importFlow(flow: SeedFlow): Promise<'imported' | 'kept' | 'missing'> {
-  const service = await ServiceModel.findOne({ slug: flow.service }, { _id: 1 }).lean();
+  const service = await seedService(flow.service);
   if (!service) return 'missing';
   if ((await ServiceFlowModel.exists({ service: service._id })) || (await ServiceQuestionModel.exists({ service: service._id }))) return 'kept';
 
@@ -112,7 +132,7 @@ const blockText = (block: FlowBlock) => [block.title, block.text, ...(block.item
  * the boxes are ordinary ones afterwards: the admin edits, moves or deletes them in the Dashboard.
  */
 async function importNotice(notice: SeedNotice): Promise<'imported' | 'kept' | 'missing'> {
-  const service = await ServiceModel.findOne({ slug: notice.service }, { _id: 1 }).lean();
+  const service = await seedService(notice.service);
   if (!service) return 'missing';
   const questions = (await ServiceQuestionModel.find({ service: service._id }).lean()) as unknown as FlowQuestionLean[];
   for (const question of questions) {

@@ -228,6 +228,43 @@ describe('service questionnaires', () => {
       assert.ok(question.options.every((option: any) => option.action.type === 'finish'));
     });
 
+    it('imports a path under a parent whose slug an admin changed (production: company-information)', async () => {
+      const parentId = await idOf('company-formation');
+      const renamed = await call(`/api/admin/services/${parentId}`, { method: 'PATCH', body: { slug: 'company-information', confirmSlugChange: true }, as: admin.session });
+      assert.equal(renamed.status, 200, JSON.stringify(renamed.json));
+      // As in production: the path was never imported (its parent was not found under the old slug).
+      const old = await ServiceModel.findOne({ slug: 'suspend-or-liquidate' }).lean();
+      await ServiceQuestionModel.deleteMany({ service: old!._id });
+      await ServiceFlowModel.deleteMany({ service: old!._id });
+      await ServiceModel.deleteOne({ _id: old!._id });
+      await ServiceModel.db.collection('content_imports').deleteMany({ _id: { $in: ['service:suspend-or-liquidate', 'flow:suspend-or-liquidate'] } as any });
+      const before = await ServiceModel.countDocuments({});
+
+      const outcome = await importReferenceContent();
+      assert.deepEqual(outcome.services, ['إيقاف النشاط مؤقتاً أو تصفية الشركة نهائياً']);
+      assert.deepEqual(outcome.flows, ['suspend-or-liquidate']);
+      assert.deepEqual(outcome.missing, []);
+      assert.equal(await ServiceModel.countDocuments({}), before + 1, 'only the missing path is added');
+
+      const parent = (await ServiceModel.findById(parentId).lean())!;
+      assert.equal(parent.slug, 'company-information', "the admin's slug is kept");
+      const tree = (await call('/api/services')).json!.data.services;
+      const node = tree.find((service: any) => service.id === parentId);
+      assert.deepEqual(
+        node.children.map((child: any) => [child.slug, child.hasQuestionnaire]),
+        [['new-company', true], ['amend-company', true], ['licenses-registers', false], ['suspend-or-liquidate', true]],
+      );
+      const flow = await flowOf('suspend-or-liquidate');
+      assert.equal(flow.available, true);
+      assert.equal(flow.questions[0].options.length, 3);
+
+      // Next start: nothing more, never a second copy.
+      const again = await importReferenceContent();
+      assert.deepEqual([again.services, again.flows], [[], []]);
+      assert.equal(await ServiceModel.countDocuments({ title: 'إيقاف النشاط مؤقتاً أو تصفية الشركة نهائياً' }), 1);
+      assert.equal((await call(`/api/admin/services/${parentId}`, { method: 'PATCH', body: { slug: 'company-formation', confirmSlugChange: true }, as: admin.session })).status, 200);
+    });
+
     it('never restores or overwrites what an admin changed', async () => {
       const flow = await flowOf('vat');
       await ServiceQuestionModel.deleteOne({ _id: flow.questions[0].id });
