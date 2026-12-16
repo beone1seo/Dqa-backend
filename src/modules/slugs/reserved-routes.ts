@@ -21,6 +21,7 @@ export const RESERVED_PAGE_SLUGS: ReadonlySet<string> = new Set([
   'health-check',
   'admin',
   'articles',
+  'delete-account',
   // Stable key-based address of a content page (/pages/<key>), redirected to its current slug.
   'pages',
   // Mobile app screens

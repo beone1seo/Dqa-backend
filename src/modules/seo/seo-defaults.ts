@@ -155,6 +155,13 @@ export const BUILT_IN_SEO_PAGES: readonly BuiltInSeoPage[] = [
     defaults: { metaTitle: 'نسيت كلمة المرور', metaDescription: SITE_DESCRIPTION, robotsIndex: false, robotsFollow: false },
   },
   {
+    key: 'delete-account',
+    path: '/delete-account',
+    group: 'account',
+    label: 'حذف الحساب',
+    defaults: { metaTitle: 'حذف الحساب', metaDescription: 'كيفية حذف حسابك في دقة وبياناته نهائياً. How to delete your DQA account and its data.' },
+  },
+  {
     key: 'notifications',
     path: '/notifications',
     group: 'account',
