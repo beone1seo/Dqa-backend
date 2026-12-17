@@ -1,4 +1,4 @@
-import { help, info, outcome, result, warn, type SeedFlow, type SeedOptionSplit, type SeedSubService } from './flow-builder.js';
+import { help, info, outcome, result, warn, type SeedFlow, type SeedOption, type SeedOptionSplit, type SeedQuestionInsert, type SeedSubService } from './flow-builder.js';
 
 /** Service 2 of the reference file (tax inspection) and the paths 6, 7, 9 and 10 of the text update. */
 
@@ -48,6 +48,19 @@ export const TAX_INSPECTION_SUB_SERVICES: SeedSubService[] = [
     },
   },
 ];
+
+/** VAT: the "موقف الإيجارات" question (client's lease guide) added between the registration threshold and the e-invoice questions. */
+export const TAX_INSPECTION_QUESTION_INSERTS: SeedQuestionInsert[] = [{ key: 'vat-rentals', service: 'vat', question: 'rentals', before: 'e-invoice' }];
+
+/** The client's note on the lease guide, shown under the chosen rental case. */
+const LEASE_NOTE = warn('ملاحظة مهمة', 'تحديد الغرض من الإيجار بدقة هو سر تحديد المعاملة الضريبية الصحيحة.');
+/** One rental case of the lease guide: its tax treatment exactly as the guide words it, then the note. */
+const leaseCase = (label: string, icon: SeedOption['icon'], treatment: string): SeedOption => ({
+  label,
+  icon,
+  blocks: [outcome(treatment, 'المعاملة الضريبية'), LEASE_NOTE],
+  next: 'e-invoice',
+});
 
 /** Withholding tax: professional fees and commissions became two answers (thresholds 100 / 300 جنيه). */
 export const TAX_INSPECTION_OPTION_SPLITS: SeedOptionSplit[] = [
@@ -172,9 +185,9 @@ export const TAX_INSPECTION_FLOWS: SeedFlow[] = [
             label: 'خدمات مهنية واستشارية',
             icon: 'business_center',
             blocks: [outcome('تخضع لضريبة الجدول منذ بداية النشاط بدون حد تسجيل (10% للمهنيين).')],
-            next: 'e-invoice',
+            next: 'rentals',
           },
-          { label: 'إجابة أخرى', icon: 'quiz', blocks: [outcome('يتم الرد عادة خلال دقائق.')], next: 'e-invoice' },
+          { label: 'إجابة أخرى', icon: 'quiz', blocks: [outcome('يتم الرد عادة خلال دقائق.')], next: 'rentals' },
         ],
       },
       {
@@ -186,14 +199,28 @@ export const TAX_INSPECTION_FLOWS: SeedFlow[] = [
             label: 'نعم',
             icon: 'check_circle',
             blocks: [outcome('التسجيل إلزامي فوراً، وتخضع للسعر العام 14% مع أحقيتك في خصم ضريبة المشتريات.')],
-            next: 'e-invoice',
+            next: 'rentals',
           },
           {
             label: 'لا',
             icon: 'cancel',
             blocks: [outcome('غير ملزم بالتسجيل حالياً، ولكن يمكنك التسجيل اختيارياً للاستفادة من خصم ضريبة المدخلات.')],
-            next: 'e-invoice',
+            next: 'rentals',
           },
+        ],
+      },
+      {
+        key: 'rentals',
+        stage: 'موقف الإيجارات',
+        text: 'ما هي حالة الوحدة المؤجرة؟',
+        options: [
+          leaseCase('شقة سكنية تُستخدم للسكن', 'apartment', 'معفاة'),
+          leaseCase('محل تجاري في عمارة عادية', 'storefront', 'معفى'),
+          leaseCase('وحدة إدارية في عمارة عادية، مخصصة لمقر الإدارة فقط', 'business_center', 'خاضعة للضريبة'),
+          leaseCase('وحدة إدارية في عمارة عادية، مخصصة للإدارة ومزاولة النشاط معاً', 'home_work', 'معفاة'),
+          leaseCase('وحدة إدارية داخل مول، مخصصة للإدارة ومزاولة النشاط معاً', 'location_city', 'خاضعة الجدول (1%)'),
+          leaseCase('وحدة إدارية داخل مول، مخصصة للإدارة فقط', 'domain', 'خاضعة للضريبة (14% + 1% جدول)'),
+          { label: 'لا يوجد إيجار', icon: 'cancel', next: 'e-invoice' },
         ],
       },
       {

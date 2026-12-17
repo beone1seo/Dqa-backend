@@ -1,4 +1,5 @@
 import { model, Schema, Types } from 'mongoose';
+import { createHash } from 'node:crypto';
 import { createLogger, serializeError } from '../../../utils/logger.js';
 import { ServiceModel } from '../../catalog/service.model.js';
 import { DEFAULT_SERVICE_ICON, isServiceIcon } from '../../catalog/service-icons.js';
@@ -7,11 +8,11 @@ import { SlugRedirectModel } from '../../slugs/slug-redirect.model.js';
 import { ServiceFlowModel, ServiceQuestionModel, type FlowBlock, type FlowQuestionLean } from '../questionnaire.model.js';
 import { ACCOUNTING_FLOWS } from './accounting-flows.js';
 import { FLOW_LIMITS } from '../questionnaire.constants.js';
-import type { SeedFlow, SeedNotice, SeedOptionSplit, SeedSubService } from './flow-builder.js';
-import { FORMATION_FLOWS, FORMATION_SUB_SERVICES } from './formation-flows.js';
+import type { SeedFlow, SeedNotice, SeedOptionSplit, SeedQuestionInsert, SeedSubService } from './flow-builder.js';
+import { FORMATION_FEE_NOTICES, FORMATION_FLOWS, FORMATION_SUB_SERVICES } from './formation-flows.js';
 import { INSURANCE_FLOWS, INSURANCE_NOTICES } from './insurance-flows.js';
 import { NEW_PRICING_SECTIONS } from './new-pricing.js';
-import { TAX_INSPECTION_FLOWS, TAX_INSPECTION_OPTION_SPLITS, TAX_INSPECTION_SUB_SERVICES } from './tax-inspection-flows.js';
+import { TAX_INSPECTION_FLOWS, TAX_INSPECTION_OPTION_SPLITS, TAX_INSPECTION_QUESTION_INSERTS, TAX_INSPECTION_SUB_SERVICES } from './tax-inspection-flows.js';
 
 
 const log = createLogger('questionnaire-seed');
@@ -110,6 +111,18 @@ const blockText = (block: FlowBlock) => [block.title, block.text, ...(block.item
 async function importNotice(notice: SeedNotice): Promise<'imported' | 'kept' | 'missing'> {
   const service = await seedService(notice.service);
   if (!service) return 'missing';
+  // The boxes above the questions (the whole content of a page without questions) first, then the answers' messages.
+  const flow = (await ServiceFlowModel.findOne({ service: service._id }, { intro: 1, updatedAt: 1 }).lean()) as { _id: Types.ObjectId; intro?: FlowBlock[]; updatedAt: Date } | null;
+  const intro = flow?.intro ?? [];
+  const introIndex = intro.findIndex((block) => blockText(block).includes(notice.after));
+  if (flow && introIndex >= 0) {
+    const added = notice.blocks.filter((block) => !intro.some((existing) => existing.text === block.text));
+    if (!added.length) return 'kept';
+    if (intro.length + added.length > FLOW_LIMITS.blocks) return 'missing';
+    // Only while the introduction is still as it was read: an admin's edit at the same moment is never mixed up.
+    const { modifiedCount } = await ServiceFlowModel.updateOne({ _id: flow._id, updatedAt: flow.updatedAt }, { $push: { intro: { $each: added, $position: introIndex + 1 } } });
+    return modifiedCount ? 'imported' : 'missing';
+  }
   const questions = (await ServiceQuestionModel.find({ service: service._id }).lean()) as unknown as FlowQuestionLean[];
   for (const question of questions) {
     for (const option of question.options) {
@@ -170,6 +183,95 @@ async function importOptionSplit(split: SeedOptionSplit): Promise<'imported' | '
   return questions.some((question) => question.options.some((option) => option.label === first.label)) ? 'kept' : 'missing';
 }
 
+/** Fixed id of a question added by a seed entry: a retry (or a second API instance) finds it again and never makes a copy. */
+const insertedQuestionId = (key: string) => new Types.ObjectId(createHash('sha256').update(`seed-question:${key}`).digest('hex').slice(0, 24));
+const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
+
+/**
+ * Adds the question, then puts it in front of `before`, then moves the answers that led to `before` to it.
+ * Each step is checked against what is already there, so a run stopped half way is finished by the next start
+ * (the marker is only written once every link is in place).
+ */
+async function importQuestionInsert(insert: SeedQuestionInsert): Promise<'imported' | 'kept' | 'missing'> {
+  const seedFlow = SEED_FLOWS.find((flow) => flow.service === insert.service);
+  const seedQuestion = seedFlow?.questions.find((question) => question.key === insert.question);
+  if (!seedFlow || !seedQuestion || !seedFlow.questions.some((question) => question.key === insert.before)) {
+    throw new Error(`${insert.key}: unknown question in the "${insert.service}" seed flow`);
+  }
+  const service = await seedService(insert.service);
+  if (!service) return 'missing';
+  const id = insertedQuestionId(insert.key);
+  const read = async () => (await ServiceQuestionModel.find({ service: service._id }).lean()) as unknown as FlowQuestionLean[];
+  // The questions it links to, found by their text as imported.
+  const byKey = (questions: FlowQuestionLean[], key: string) => {
+    const text = seedFlow.questions.find((question) => question.key === key)?.text;
+    return questions.find((question) => !question._id.equals(id) && question.text === text);
+  };
+
+  let questions = await read();
+  let added = questions.find((question) => question._id.equals(id));
+  if (!added) {
+    // Already there without this entry (a database imported with it, or an admin who added it): left as it is.
+    if (questions.some((question) => question.text === seedQuestion.text || question.stage === seedQuestion.stage)) return 'kept';
+    const before = byKey(questions, insert.before);
+    // `before` reworded by an admin: nothing is written, the Dashboard is the place to add it.
+    if (!before || questions.length + 1 > FLOW_LIMITS.questionsPerService) return 'missing';
+    const options: FlowQuestionLean['options'] = [];
+    for (const [order, option] of seedQuestion.options.entries()) {
+      const next = option.next ? byKey(questions, option.next) : null;
+      if (option.next && !next) return 'missing';
+      options.push({
+        _id: new Types.ObjectId(),
+        label: option.label,
+        description: '',
+        icon: option.icon,
+        order,
+        isActive: true,
+        blocks: option.blocks ?? [],
+        action: next ? { type: 'question', question: next._id, service: null } : { type: 'finish', question: null, service: null },
+      });
+    }
+    try {
+      await ServiceQuestionModel.create({ _id: id, service: service._id, text: seedQuestion.text, hint: seedQuestion.hint ?? '', stage: seedQuestion.stage, order: before.order, isActive: true, options });
+    } catch (error) {
+      // Created at the same moment by another instance: carried on from what it wrote.
+      if (!isDuplicateKey(error)) throw error;
+    }
+    questions = await read();
+    added = questions.find((question) => question._id.equals(id));
+    if (!added) return 'missing';
+  }
+
+  // From here on the question exists (just now, or left by a run that stopped): only the missing links are made.
+  // `before` by its text, or, if an admin reworded it meanwhile, the question the added one's answers lead to.
+  const beforeId =
+    byKey(questions, insert.before)?._id ??
+    added.options.find((option) => option.action.type === 'question' && option.action.question)?.action.question ??
+    null;
+  const before = beforeId ? questions.find((question) => question._id.equals(beforeId)) : undefined;
+  if (!before) return 'missing';
+
+  // In front of `before` in the Dashboard's order (done once: skipped when it is already in front).
+  if (added.order >= before.order) {
+    await ServiceQuestionModel.updateMany({ service: service._id, _id: { $ne: id }, order: { $gte: added.order } }, { $inc: { order: 1 } });
+  }
+  // Only answers still leading to `before` are moved: an admin's other links stay as they are.
+  await ServiceQuestionModel.updateMany(
+    { service: service._id, _id: { $ne: id }, 'options.action.question': before._id },
+    { $set: { 'options.$[opt].action.question': id } },
+    { arrayFilters: [{ 'opt.action.type': 'question', 'opt.action.question': before._id }] },
+  );
+  await ServiceFlowModel.updateOne({ service: service._id, startQuestion: before._id }, { $set: { startQuestion: id } });
+
+  // Done only when no other question still skips it: otherwise the next start tries again.
+  const skipping = await ServiceQuestionModel.exists({
+    service: service._id,
+    _id: { $ne: id },
+    options: { $elemMatch: { 'action.type': 'question', 'action.question': before._id } },
+  });
+  return skipping ? 'missing' : 'imported';
+}
+
 async function importPriceSection(section: (typeof NEW_PRICING_SECTIONS)[number]): Promise<'imported' | 'kept'> {
   if (await PricingSectionModel.exists({ title: section.title })) return 'kept';
   const last = await PricingSectionModel.findOne({}, { order: 1 }).sort({ order: -1 }).lean();
@@ -194,7 +296,7 @@ export async function importReferenceContent(): Promise<FlowSeedOutcome> {
       outcome.questions += flow.questions.length;
     } else if (status === 'missing') outcome.missing.push(flow.service);
   }
-  for (const notice of INSURANCE_NOTICES) {
+  for (const notice of [...INSURANCE_NOTICES, ...FORMATION_FEE_NOTICES]) {
     const status = await once(`notice:${notice.key}`, () => importNotice(notice));
     if (status === 'imported') outcome.notices.push(notice.key);
     else if (status === 'missing') outcome.unplaced.push(notice.key);
@@ -203,6 +305,11 @@ export async function importReferenceContent(): Promise<FlowSeedOutcome> {
     const status = await once(`split:${split.key}`, () => importOptionSplit(split));
     if (status === 'imported') outcome.notices.push(split.key);
     else if (status === 'missing') outcome.unplaced.push(split.key);
+  }
+  for (const insert of TAX_INSPECTION_QUESTION_INSERTS) {
+    const status = await once(`question:${insert.key}`, () => importQuestionInsert(insert));
+    if (status === 'imported') outcome.notices.push(insert.key);
+    else if (status === 'missing') outcome.unplaced.push(insert.key);
   }
   // Only next to an existing price list: a fresh database gets its original one first.
   if (await PricingSectionModel.exists({})) {
