@@ -8,6 +8,7 @@ import { reviewsRouter } from '../modules/reviews/reviews.routes.js';
 import { notificationsRouter } from '../modules/notifications/notifications.routes.js';
 import { seoRouter } from '../modules/seo/seo.routes.js';
 import { pagesRouter } from '../modules/content/content.routes.js';
+import { sitePagesRouter } from '../modules/site-pages/site-pages.routes.js';
 import { redirectsRouter } from '../modules/slugs/slugs.routes.js';
 import { pricingRouter } from '../modules/pricing/pricing.routes.js';
 import { contactRouter } from '../modules/contact/contact.routes.js';
@@ -33,6 +34,8 @@ apiRouter.use('/my-requests', myRequestsRouter);
 apiRouter.use('/seo', seoRouter);
 // Published content pages: من نحن, سياسة الخصوصية, الشروط والأحكام (GET /api/pages/:key).
 apiRouter.use('/pages', pagesRouter);
+// Header and extra sections of the fixed website pages (GET /api/site-pages/:key), managed in "إدارة الصفحات".
+apiRouter.use('/site-pages', sitePagesRouter);
 // Old addresses after a slug change (GET /api/redirects/resolve?path=...).
 apiRouter.use('/redirects', redirectsRouter);
 // "أسعارنا": price list managed in the Dashboard (GET /api/pricing).

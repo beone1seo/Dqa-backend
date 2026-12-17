@@ -8,6 +8,7 @@ import { ensureContentPagesOnStartup } from './modules/content/content-seed.js';
 import { ensureSeoDefaultsOnStartup } from './modules/seo/seo-defaults.js';
 import { ensureInitialPricingOnStartup } from './modules/pricing/pricing-seed.js';
 import { ensureInitialCalculatorsOnStartup } from './modules/calculators/calculator-seed.js';
+import { ensureSitePagesOnStartup } from './modules/site-pages/site-pages-seed.js';
 import { importReferenceContentOnStartup } from './modules/questionnaires/seed/flows-seed.js';
 import { startRedirectSync } from './modules/slugs/redirect-sync.js';
 import { startArticleImageSweep } from './modules/articles/article-images.js';
@@ -63,6 +64,9 @@ async function bootstrap(): Promise<void> {
   await ensureInitialPricingOnStartup();
   // The calculators of DQA_Dynamic_Client_System_v13.xlsx, inserted once; then managed in "إدارة الآلة الحاسبة".
   await ensureInitialCalculatorsOnStartup();
+  // Header and extra sections of the fixed website pages ("إدارة الصفحات"), inserted once from the
+  // texts the website showed before (after the calculators: their page titles are copied).
+  await ensureSitePagesOnStartup();
   // Questionnaires of the services and the content they need, imported once. Not in development,
   // which may use a shared database: run `npm run seed:questionnaires` there.
   if (env.isProduction) await importReferenceContentOnStartup();

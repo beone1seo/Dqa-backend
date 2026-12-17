@@ -18,7 +18,7 @@ const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const tooLong = (max: number) => `يجب ألا يزيد النص عن ${max} حرفاً`;
 
 /** One line of text ('' allowed unless `required`). */
-const line = (max: number, required?: string) =>
+export const line = (max: number, required?: string) =>
   z
     .string({ error: 'قيمة غير صالحة' })
     .transform((value) => value.normalize('NFC').replace(CONTROL, '').replace(/\s+/g, ' ').trim())
@@ -26,7 +26,7 @@ const line = (max: number, required?: string) =>
     .refine((value) => !required || value.length > 0, required ?? '');
 
 /** Text with paragraphs (line breaks kept, at most one empty line in a row). */
-const multiline = (max: number, required?: string) =>
+export const multiline = (max: number, required?: string) =>
   z
     .string({ error: 'قيمة غير صالحة' })
     .transform((value) =>
@@ -43,9 +43,9 @@ const multiline = (max: number, required?: string) =>
     .refine((value) => value.length <= max, tooLong(max))
     .refine((value) => !required || value.length > 0, required ?? '');
 
-const itemId = z.string({ error: 'معرّف غير صالح' }).regex(/^[A-Za-z0-9_-]{4,24}$/, 'معرّف غير صالح');
-const icon = z.enum(CONTENT_ICONS, { error: 'اختر أيقونة من القائمة' });
-const image = imageUrl.refine((value) => value !== '', 'اختر صورة أو أدخل رابطها');
+export const itemId = z.string({ error: 'معرّف غير صالح' }).regex(/^[A-Za-z0-9_-]{4,24}$/, 'معرّف غير صالح');
+export const icon = z.enum(CONTENT_ICONS, { error: 'اختر أيقونة من القائمة' });
+export const image = imageUrl.refine((value) => value !== '', 'اختر صورة أو أدخل رابطها');
 
 // ---------------------------------------------------------------- blocks
 

@@ -8,6 +8,7 @@ export type EntityKind =
   | 'questionnaire-flow'
   | 'flow-question'
   | 'content-page'
+  | 'site-page'
   | 'calculator-tool'
   | 'seo-page'
   | 'article';
@@ -105,6 +106,12 @@ export const ADMIN_POLICY: readonly PolicyRule[] = [
   r('PUT', `/pages/${ID}/draft`, { page: 'pages', action: 'edit', entity: 'content-page' }),
   r('POST', `/pages/${ID}/publish`, { page: 'pages', action: 'publish', entity: 'content-page' }),
   r('POST', `/pages/${ID}/discard`, { page: 'pages', action: 'edit', entity: 'content-page' }),
+  // Fixed website pages (header and extra sections): the same permission as the content pages.
+  r('GET', '/site-pages', { page: 'pages', action: 'view' }),
+  r('GET', `/site-pages/${ID}`, { page: 'pages', action: 'view' }),
+  r('PUT', `/site-pages/${ID}/draft`, { page: 'pages', action: 'edit', entity: 'site-page' }),
+  r('POST', `/site-pages/${ID}/publish`, { page: 'pages', action: 'publish', entity: 'site-page' }),
+  r('POST', `/site-pages/${ID}/discard`, { page: 'pages', action: 'edit', entity: 'site-page' }),
 
   // ------------------------------------------------------------- "Our Prices"
   r('GET', '/pricing', { page: 'pricing', action: 'view' }),

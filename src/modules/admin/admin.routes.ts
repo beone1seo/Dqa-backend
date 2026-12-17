@@ -3,6 +3,7 @@ import { requireAdmin } from '../../middlewares/admin.middleware.js';
 import { adminAccessRouter } from '../admin-access/admin-access.routes.js';
 import { adminReviewsRouter } from '../reviews/reviews.routes.js';
 import { adminPagesRouter } from '../content/content.routes.js';
+import { adminSitePagesRouter } from '../site-pages/site-pages.routes.js';
 import { adminSlugsRouter } from '../slugs/slugs.routes.js';
 import { syncRedirectsAfterAdminWrites } from '../slugs/redirect-sync.js';
 import { adminAppIconRouter } from '../app-icon/app-icon.routes.js';
@@ -402,6 +403,8 @@ adminRouter.post('/notifications/campaigns/:id/send', byId, validateBody(sendCam
 // Website SEO settings per page (the public website reads them from GET /api/seo/pages).
 // Managed content pages (من نحن, سياسة الخصوصية, الشروط والأحكام): drafts and publication.
 adminRouter.use('/pages', adminPagesRouter);
+// Fixed website pages (الرئيسية، الخدمات، الآلة الحاسبة، المستشار المالي، ...): header and extra sections.
+adminRouter.use('/site-pages', adminSitePagesRouter);
 // "إدارة الأسعار": pricing sections and items (public: GET /api/pricing).
 adminRouter.use('/pricing', adminPricingRouter);
 // "إدارة الآلة الحاسبة" (public: GET /api/calculators).
