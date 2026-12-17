@@ -9,6 +9,7 @@ import { PricingSectionModel } from '../pricing/pricing.model.js';
 import { ServiceFlowModel, ServiceQuestionModel } from '../questionnaires/questionnaire.model.js';
 import { SeoPageModel } from '../seo/seo.model.js';
 import { SitePageModel } from '../site-pages/site-page.model.js';
+import { isSitePageKey } from '../site-pages/site-pages.constants.js';
 import type { EntityKind } from './admin-policy.js';
 
 const byId = (id: string) => (Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null);
@@ -42,7 +43,8 @@ export async function loadAuditEntity(kind: EntityKind, id: string, subId: strin
     case 'content-page':
       return id ? ContentPageModel.findOne({ key: id }, { draft: 0 }).lean() : null;
     case 'site-page':
-      return id ? SitePageModel.findOne({ key: id }, { draft: 0 }).lean() : null;
+      // The schema types key as the SITE_PAGE_KEYS union: narrow the route id first (unknown ids match nothing).
+      return isSitePageKey(id) ? SitePageModel.findOne({ key: id }, { draft: 0 }).lean() : null;
     case 'calculator-tool':
       return id ? CalculatorToolModel.findOne({ key: id }).lean() : null;
     case 'seo-page':

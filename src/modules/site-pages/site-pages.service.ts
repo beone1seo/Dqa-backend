@@ -114,7 +114,8 @@ function definitionView(key: SitePageKey) {
 
 /** Every fixed website page with its publication state (Dashboard list, in the website's order). */
 export async function listAdminSitePages() {
-  const docs = (await SitePageModel.find({}, { draft: 0, published: 0 }).lean()) as SitePage[];
+  // Typed by Mongoose from the projection: every field except draft and published (not needed here).
+  const docs = await SitePageModel.find({}, { draft: 0, published: 0 }).lean();
   const byKey = new Map(docs.map((doc) => [doc.key, doc]));
   const names = await editorNames(docs.flatMap((doc) => [doc.publishedBy, doc.draftUpdatedBy]));
   return {
